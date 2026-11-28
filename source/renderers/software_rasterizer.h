@@ -55,6 +55,10 @@ namespace gfx
 			  OutOfRange(ndc.z, 0.f, 1.f);
 		}
 
+		void ClearFrame(const ColorRgba& background_color);
+
+		void RasterizeMesh(const TriangleMesh& mesh_clone);
+
 		void RasterizeTriangle(
 		  const Vertex& v0,
 		  const Vertex& v1,
@@ -90,7 +94,8 @@ namespace gfx
 		template<typename T>
 		static T InterpolateAttribute(
 		  const std::array<T, 3>& attributes,
-		  const Vector2& barycentric_coordinates
+		  const Vector2& barycentric_coordinates,
+		  const std::optional<std::array<float, 3>>& depths = {}
 		);
 	};
 } //namespace gfx

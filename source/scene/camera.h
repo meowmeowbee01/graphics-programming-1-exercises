@@ -113,15 +113,14 @@ namespace gfx
 
 		const Matrix& GetView() const { return view_; }
 
-		const Matrix& GetProjection(const float fov_y, const float aspect_ratio)
+		Matrix GetProjection(const float fov_y, const float aspect_ratio) const
 		{
-			projection_ = Matrix::CreatePerspectiveFovLH(
+			return Matrix::CreatePerspectiveFovLH(
 			  fov_y,
 			  aspect_ratio,
 			  near_plane_,
 			  far_plane_
 			);
-			return projection_;
 		}
 
 	private:

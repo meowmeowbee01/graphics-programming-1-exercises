@@ -25,24 +25,9 @@ SoftwareRasterizer::~SoftwareRasterizer() = default;
 void SoftwareRasterizer::Render()
 {
 	assert(context_ && "Context not available!");
-	std::fill_n(
-	  context_->surface_info.pixel_buffer,
-	  context_->surface_info.width * context_->surface_info.height,
-	  SDL_MapRGB(
-	    context_->surface_info.pixel_format_details,
-	    nullptr,
-	    static_cast<uint8_t>(.19f * 255.f),
-	    static_cast<uint8_t>(.21f * 255.f),
-	    static_cast<uint8_t>(.26f * 255.f)
-	  )
-	);
-	depth_buffer = std::vector(
-	  static_cast<size_t>(context_->surface_info.width) *
-	    static_cast<size_t>(context_->surface_info.height),
-	  kClearDepth
-	);
+	const auto& scene {*context_->scene_manager->GetActiveScene()};
+	ClearFrame(ColorRgba {.19f, .21f, .26f});
 
-	auto& scene {*context_->scene_manager->GetActiveScene()};
 	const auto aspect_ratio {
 	  static_cast<float>(context_->surface_info.width) /
 	  static_cast<float>(context_->surface_info.height)
@@ -63,27 +48,11 @@ void SoftwareRasterizer::Render()
 		    ? object.instance_transformation.value()
 		    : Matrix::CreateIdentity()
 		};
-		const auto mesh {
-		  *scene.primitives_factory.GetAs<TriangleMesh>(object.primitive_index)
-		};
-		auto mesh_clone {mesh.CloneAs<TriangleMesh>()};
+		const auto mesh_clone {scene.primitives_factory
+		                         .GetAs<TriangleMesh>(object.primitive_index)
+		                         ->CloneAs<TriangleMesh>()};
 		TransformMesh(*mesh_clone, world, view, projection);
-		for (size_t i {0}; i < mesh_clone->indices.size(); i += 3)
-		{
-			auto v0 {mesh_clone->vertices.at(mesh_clone->indices.at(i))};
-			auto v1 {mesh_clone->vertices.at(mesh_clone->indices.at(i + 1))};
-			auto v2 {mesh_clone->vertices.at(mesh_clone->indices.at(i + 2))};
-			if (
-			  NotInFrustum(v0.position) ||
-			  NotInFrustum(v1.position) ||
-			  NotInFrustum(v2.position)
-			)
-				continue;
-			NdcToScreen(v0.position);
-			NdcToScreen(v1.position);
-			NdcToScreen(v2.position);
-			RasterizeTriangle(v0, v1, v2, mesh_clone->cull_mode);
-		}
+		RasterizeMesh(*mesh_clone);
 	}
 	if (context_->debug_params.visualization_mode == VisualizationMode::kDepth)
 		for (size_t i {0}; i < depth_buffer.size(); ++i)
@@ -91,6 +60,46 @@ void SoftwareRasterizer::Render()
 			  i,
 			  ColorRgba {std::clamp(depth_buffer.at(i) * 50.f, 0.f, 1.f)}
 			);
+}
+
+void SoftwareRasterizer::ClearFrame(const ColorRgba& background_color)
+{
+	std::fill_n(
+	  context_->surface_info.pixel_buffer,
+	  context_->surface_info.width * context_->surface_info.height,
+	  SDL_MapRGB(
+	    context_->surface_info.pixel_format_details,
+	    nullptr,
+	    static_cast<uint8_t>(background_color.r * 255.f),
+	    static_cast<uint8_t>(background_color.g * 255.f),
+	    static_cast<uint8_t>(background_color.b * 255.f)
+	  )
+	);
+	depth_buffer = std::vector(
+	  static_cast<size_t>(context_->surface_info.width) *
+	    static_cast<size_t>(context_->surface_info.height),
+	  kClearDepth
+	);
+}
+
+void SoftwareRasterizer::RasterizeMesh(const TriangleMesh& mesh_clone)
+{
+	for (size_t i {0}; i < mesh_clone.indices.size(); i += 3)
+	{
+		auto v0 {mesh_clone.vertices.at(mesh_clone.indices.at(i))};
+		auto v1 {mesh_clone.vertices.at(mesh_clone.indices.at(i + 1))};
+		auto v2 {mesh_clone.vertices.at(mesh_clone.indices.at(i + 2))};
+		if (
+		  NotInFrustum(v0.position) ||
+		  NotInFrustum(v1.position) ||
+		  NotInFrustum(v2.position)
+		)
+			continue;
+		NdcToScreen(v0.position);
+		NdcToScreen(v1.position);
+		NdcToScreen(v2.position);
+		RasterizeTriangle(v0, v1, v2, mesh_clone.cull_mode);
+	}
 }
 
 void SoftwareRasterizer::RasterizeTriangle(
@@ -101,34 +110,19 @@ void SoftwareRasterizer::RasterizeTriangle(
 )
 {
 	const auto& surface_info = context_->surface_info;
-	const auto min_x {std::min(
-	  {v0.position.x,
-	   v1.position.x,
-	   v2.position.x,
-	   static_cast<float>(surface_info.width - 1)}
-	)};
-	const auto max_x {
-	  std::max({v0.position.x, v1.position.x, v2.position.x, 0.f})
-	};
-	const auto min_y {std::min(
-	  {v0.position.y,
-	   v1.position.y,
-	   v2.position.y,
-	   static_cast<float>(surface_info.height - 1)}
-	)};
-	const auto max_y {
-	  std::max({v0.position.y, v1.position.y, v2.position.y, 0.f})
-	};
-	for (
-	  uint32_t screen_y {static_cast<uint32_t>(std::floor(min_y))};
-	  screen_y < static_cast<uint32_t>(std::ceil(max_y));
-	  ++screen_y
-	)
-		for (
-		  uint32_t screen_x {static_cast<uint32_t>(std::floor(min_x))};
-		  screen_x < static_cast<uint32_t>(std::ceil(max_x));
-		  ++screen_x
-		)
+	const auto x0 {static_cast<uint32_t>(v0.position.x)};
+	const auto x1 {static_cast<uint32_t>(v1.position.x)};
+	const auto x2 {static_cast<uint32_t>(v2.position.x)};
+	const auto y0 {static_cast<uint32_t>(v0.position.y)};
+	const auto y1 {static_cast<uint32_t>(v1.position.y)};
+	const auto y2 {static_cast<uint32_t>(v2.position.y)};
+	const auto min_x {std::min({x0, x1, x2, surface_info.width - 1})};
+	const auto max_x {std::max({x0, x1, x2, 0u})};
+	const auto min_y {std::min({y0, y1, y2, surface_info.height - 1})};
+	const auto max_y {std::max({y0, y1, y2, 0u})};
+
+	for (uint32_t screen_y {min_y}; screen_y < max_y; ++screen_y)
+		for (uint32_t screen_x {min_x}; screen_x < max_x; ++screen_x)
 		{
 			if (context_->debug_params.show_bounding_boxes)
 			{
@@ -223,11 +217,18 @@ void SoftwareRasterizer::WriteColorToScreen(
 template<typename T>
 T SoftwareRasterizer::InterpolateAttribute(
   const std::array<T, 3>& attributes,
-  const Vector2& barycentric_coordinates
+  const Vector2& barycentric_coordinates,
+  const std::optional<std::array<float, 3>>& depths
 )
 {
 	const auto w1 {barycentric_coordinates.x};
 	const auto w2 {barycentric_coordinates.y};
 	const auto w0 {1.f - w1 - w2};
-	return attributes.at(0) * w0 + attributes.at(1) * w1 + attributes.at(2) * w2;
+	if (!depths.has_value())
+		return attributes.at(0) * w0 +
+		  attributes.at(1) * w1 +
+		  attributes.at(2) * w2;
+	return attributes.at(0) / w0 * depths->at(0) +
+	  attributes.at(1) / w1 * depths->at(1) +
+	  attributes.at(2) / w2 * depths->at(2);
 }
