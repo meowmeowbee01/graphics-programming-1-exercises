@@ -144,12 +144,9 @@ void SoftwareRasterizer::RasterizeTriangle(
 			)};
 			if (depth < depth_buffer.at(GetPixelIndex(screen_x, screen_y))) continue;
 			depth_buffer.at(GetPixelIndex(screen_x, screen_y)) = depth;
-			auto color {ColorRgba::White()};
-			if (v0.color.has_value() && v1.color.has_value() && v2.color.has_value())
-				color = ColorRgba {InterpolateAttribute(
-				  std::array {v0.color.value(), v1.color.value(), v2.color.value()},
-				  hit.barycentric_coordinates.value()
-				)};
+			ShadingInput shading_input {};
+			InterpolateAllAttributes(v0, v1, v2, hit, {}, 1.f, shading_input);
+			const auto color {ShadeFragment(shading_input)};
 			WriteColorToScreen(screen_x, screen_y, color);
 		}
 }
@@ -197,6 +194,12 @@ void SoftwareRasterizer::TransformMesh(
 		vertex.position.x /= vertex.position.w;
 		vertex.position.y /= vertex.position.w;
 		vertex.position.z /= vertex.position.w;
+		if (vertex.normal.has_value())
+			vertex.normal = world_matrix.TransformNormal(vertex.normal.value());
+		if (vertex.tangent.has_value())
+			vertex.tangent = world_matrix.TransformNormal(vertex.tangent.value());
+		if (vertex.bitangent.has_value())
+			vertex.bitangent = world_matrix.TransformNormal(vertex.bitangent.value());
 	}
 }
 
@@ -212,6 +215,127 @@ void SoftwareRasterizer::WriteColorToScreen(
 	  static_cast<uint8_t>(color.g * 255.f),
 	  static_cast<uint8_t>(color.b * 255.f)
 	);
+}
+
+ColorRgba
+SoftwareRasterizer::ShadeFragment(const ShadingInput& shading_input) const
+{
+	switch (context_->debug_params.visualization_mode)
+	{
+	case VisualizationMode::kNormals:
+	{
+		return {
+		  shading_input.world_normal.x * 0.5f + 0.5f,
+		  shading_input.world_normal.y * 0.5f + 0.5f,
+		  shading_input.world_normal.z * 0.5f + 0.5f
+		};
+	}
+	break;
+	case VisualizationMode::kUv:
+	{
+		if (!shading_input.texture_coordinates.has_value())
+			return ColorRgba::Black();
+		return {
+		  shading_input.texture_coordinates->x,
+		  shading_input.texture_coordinates->y,
+		  0.f
+		};
+	}
+	break;
+	default:
+	{
+		if (!shading_input.color.has_value()) return ColorRgba::White();
+		return ColorRgba {shading_input.color.value()};
+	}
+	break;
+	}
+}
+
+void SoftwareRasterizer::InterpolateAllAttributes(
+  const Vertex& v0,
+  const Vertex& v1,
+  const Vertex& v2,
+  const RasterHitRecord& hit_record,
+  const std::optional<std::array<float, 3>>& vertex_depths,
+  const float inv_interpolated_depth_w,
+  ShadingInput& shading_input
+)
+{
+	(void)inv_interpolated_depth_w;
+	if (!hit_record.barycentric_coordinates.has_value()) return;
+	const auto bary {hit_record.barycentric_coordinates.value()};
+	shading_input.world_position = InterpolateAttribute(
+	  std::array {
+	    Vector3 {v0.position},
+	    Vector3 {v1.position},
+	    Vector3 {v2.position}
+	  },
+	  bary,
+	  vertex_depths
+	);
+	if (v0.color.has_value() && v1.color.has_value() && v2.color.has_value())
+		shading_input.color = InterpolateAttribute(
+		  std::array {
+		    v0.color.value(),
+		    v1.color.value(),
+		    v2.color.value(),
+		  },
+		  bary,
+		  vertex_depths
+		);
+	if (
+	  v0.texture_coordinates.has_value() &&
+	  v1.texture_coordinates.has_value() &&
+	  v2.texture_coordinates.has_value()
+	)
+		shading_input.texture_coordinates = InterpolateAttribute(
+		  std::array {
+		    v0.texture_coordinates.value(),
+		    v1.texture_coordinates.value(),
+		    v2.texture_coordinates.value(),
+		  },
+		  bary,
+		  vertex_depths
+		);
+	if (v0.normal.has_value() && v1.normal.has_value() && v2.normal.has_value())
+		shading_input.world_normal = InterpolateAttribute(
+		                               std::array {
+		                                 v0.normal.value(),
+		                                 v1.normal.value(),
+		                                 v2.normal.value(),
+		                               },
+		                               bary,
+		                               vertex_depths
+		)
+		                               .Normalized();
+	if (
+	  v0.tangent.has_value() && v1.tangent.has_value() && v2.tangent.has_value()
+	)
+		shading_input.world_tangent = InterpolateAttribute(
+		                                std::array {
+		                                  v0.tangent.value(),
+		                                  v1.tangent.value(),
+		                                  v2.tangent.value(),
+		                                },
+		                                bary,
+		                                vertex_depths
+		)
+		                                .Normalized();
+	if (
+	  v0.bitangent.has_value() &&
+	  v1.bitangent.has_value() &&
+	  v2.bitangent.has_value()
+	)
+		shading_input.world_bitangent = InterpolateAttribute(
+		                                  std::array {
+		                                    v0.bitangent.value(),
+		                                    v1.bitangent.value(),
+		                                    v2.bitangent.value(),
+		                                  },
+		                                  bary,
+		                                  vertex_depths
+		)
+		                                  .Normalized();
 }
 
 template<typename T>

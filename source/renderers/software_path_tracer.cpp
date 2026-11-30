@@ -153,10 +153,12 @@ ColorRgba SoftwarePathTracer::TracePath(
 		  )
 		)
 			break;
+#ifdef SOFTWARE_PATH_TRACER
 	if (
 	  context_->debug_params.visualization_mode == VisualizationMode::kBounceCount
 	)
 		accumulated_color = GetHeat(static_cast<float>(bounces), 5);
+#endif
 	return accumulated_color;
 }
 
@@ -446,6 +448,7 @@ ColorRgba SoftwarePathTracer::GetLinearColor(
 		};
 	}
 	break;
+#ifdef SOFTWARE_PATH_TRACER
 	case VisualizationMode::kAlbedo:
 	{
 		return surface.albedo;
@@ -456,6 +459,8 @@ ColorRgba SoftwarePathTracer::GetLinearColor(
 		return ColorRgba {0.f, surface.roughness, surface.metallic};
 	}
 	break;
+#endif
+
 	case VisualizationMode::kUv:
 	{
 		if (!shading_input.texture_coordinates.has_value()) return ColorRgba {1.f};
@@ -466,11 +471,13 @@ ColorRgba SoftwarePathTracer::GetLinearColor(
 		};
 	}
 	break;
+#ifdef SOFTWARE_PATH_TRACER
 	case VisualizationMode::kAo:
 	{
 		return ColorRgba {TraceAo(shading_input, hash_state)};
 	}
 	break;
+#endif
 	default:
 	{
 		return ColorRgba {

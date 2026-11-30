@@ -22,13 +22,17 @@ namespace gfx
 	{
 		kNone,
 		kNormals,
+#ifdef SOFTWARE_PATH_TRACER
 		kAlbedo,
+#endif
 		kDepth,
 		kUv,
+#ifdef SOFTWARE_PATH_TRACER
 		kMetallicRoughness,
 		kDirectOnly,
 		kAo,
 		kBounceCount,
+#endif
 		kMax,
 	};
 
@@ -36,9 +40,12 @@ namespace gfx
 	{
 		switch (mode)
 		{
+#ifdef SOFTWARE_PATH_TRACER
 		case VisualizationMode::kBounceCount:
 		case VisualizationMode::kAo:
 		case VisualizationMode::kDirectOnly:
+#endif
+
 		case VisualizationMode::kNone: return true;
 		default: return false;
 		}
@@ -48,7 +55,9 @@ namespace gfx
 	{
 		switch (mode)
 		{
+#ifdef SOFTWARE_PATH_TRACER
 		case VisualizationMode::kBounceCount:
+#endif
 		case VisualizationMode::kNone: return false;
 		default: return true;
 		}
@@ -58,8 +67,10 @@ namespace gfx
 	{
 		switch (mode)
 		{
+#ifdef SOFTWARE_PATH_TRACER
 		case VisualizationMode::kAo:
 		case VisualizationMode::kDirectOnly:
+#endif
 		case VisualizationMode::kNone: return true;
 		default: return false;
 		}
@@ -121,13 +132,17 @@ namespace gfx
 		{
 		case VisualizationMode::kNone: return "None";
 		case VisualizationMode::kNormals: return "Normals";
+#ifdef SOFTWARE_PATH_TRACER
 		case VisualizationMode::kAlbedo: return "Albedo";
+#endif
 		case VisualizationMode::kDepth: return "Depth";
 		case VisualizationMode::kUv: return "UV";
+#ifdef SOFTWARE_PATH_TRACER
 		case VisualizationMode::kMetallicRoughness: return "Metallic/Roughness";
 		case VisualizationMode::kDirectOnly: return "Direct Only";
 		case VisualizationMode::kAo: return "Ao";
 		case VisualizationMode::kBounceCount: return "Bounce Count";
+#endif
 		case VisualizationMode::kMax: return "";
 		}
 		return "";

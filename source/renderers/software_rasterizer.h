@@ -91,6 +91,18 @@ namespace gfx
 		) const
 		{ WriteColorToScreen(GetPixelIndex(screen_x, screen_y), color); }
 
+		ColorRgba ShadeFragment(const ShadingInput& shading_input) const;
+
+		static void InterpolateAllAttributes(
+		  const Vertex& v0,
+		  const Vertex& v1,
+		  const Vertex& v2,
+		  const RasterHitRecord& hit_record,
+		  const std::optional<std::array<float, 3>>& vertex_depths,
+		  float inv_interpolated_depth_w,
+		  ShadingInput& shading_input
+		);
+
 		template<typename T>
 		static T InterpolateAttribute(
 		  const std::array<T, 3>& attributes,

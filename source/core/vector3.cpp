@@ -7,6 +7,9 @@
 #include <cmath>
 #include <vector2.h>
 #include <vector3.h>
+
+#include "color.h"
+
 #include <vector4.h>
 using namespace gfx;
 
@@ -20,6 +23,8 @@ Vector3::Vector3(const float _x, const float _y, const float _z)
 }
 
 Vector3::Vector3(const Vector4& v) : x(v.x), y(v.y), z(v.z) { }
+
+Vector3::Vector3(const ColorRgba& v) : x(v.r), y(v.g), z(v.b) { }
 
 Vector4 Vector3::ToPoint4() const { return {x, y, z, 1}; }
 
