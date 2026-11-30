@@ -133,8 +133,8 @@ void SoftwareRasterizer::RasterizeTriangle(
 	const auto min_y {std::min({y0, y1, y2, surface_info.height - 1})};
 	const auto max_y {std::max({y0, y1, y2, 0u})};
 
-	for (uint32_t screen_y {min_y}; screen_y < max_y; ++screen_y)
-		for (uint32_t screen_x {min_x}; screen_x < max_x; ++screen_x)
+	for (uint32_t screen_y {min_y}; screen_y < max_y + 1; ++screen_y)
+		for (uint32_t screen_x {min_x}; screen_x < max_x + 1; ++screen_x)
 		{
 			if (context_->debug_params.show_bounding_boxes)
 			{
