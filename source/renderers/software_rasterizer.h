@@ -133,7 +133,8 @@ namespace gfx
 		static T InterpolateAttribute(
 		  const std::array<T, 3>& attributes,
 		  const Vector2& barycentric_coordinates,
-		  const std::optional<std::array<float, 3>>& depths = {}
+		  const std::optional<std::array<float, 3>>& depths = {},
+		  float inv_interpolated_depth_w = 1.f
 		);
 	};
 } //namespace gfx

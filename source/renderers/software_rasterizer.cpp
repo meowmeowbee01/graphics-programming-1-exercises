@@ -155,14 +155,37 @@ void SoftwareRasterizer::RasterizeTriangle(
 			assert(
 			  hit.barycentric_coordinates.has_value() && "no barycentric coordinates"
 			);
+			const auto bary {hit.barycentric_coordinates.value()};
 			const auto depth {InterpolateAttribute(
 			  std::array {v0.position.z, v1.position.z, v2.position.z},
-			  hit.barycentric_coordinates.value()
+			  bary
 			)};
 			if (depth < depth_buffer.at(GetPixelIndex(screen_x, screen_y))) continue;
 			depth_buffer.at(GetPixelIndex(screen_x, screen_y)) = depth;
+			const std::optional<std::array<float, 3>> vertex_depths {
+			  {v0.position.w, v1.position.w, v2.position.w}
+			};
+			const auto inv_interpolated_depth_w {
+			  1.f /
+			  InterpolateAttribute(
+			    std::array {
+			      1.f / v0.position.w,
+			      1.f / v1.position.w,
+			      1.f / v2.position.w
+			    },
+			    bary
+			  )
+			};
 			ShadingInput shading_input {};
-			InterpolateAllAttributes(v0, v1, v2, hit, {}, 1.f, shading_input);
+			InterpolateAllAttributes(
+			  v0,
+			  v1,
+			  v2,
+			  hit,
+			  vertex_depths,
+			  inv_interpolated_depth_w,
+			  shading_input
+			);
 			const auto color {ShadeFragment(shading_input, object_id)};
 			WriteColorToScreen(screen_x, screen_y, color);
 		}
@@ -293,7 +316,8 @@ void SoftwareRasterizer::InterpolateAllAttributes(
 	    Vector3 {v2.position}
 	  },
 	  bary,
-	  vertex_depths
+	  vertex_depths,
+	  inv_interpolated_depth_w
 	);
 	if (v0.color.has_value() && v1.color.has_value() && v2.color.has_value())
 		shading_input.color = InterpolateAttribute(
@@ -303,7 +327,8 @@ void SoftwareRasterizer::InterpolateAllAttributes(
 		    v2.color.value(),
 		  },
 		  bary,
-		  vertex_depths
+		  vertex_depths,
+		  inv_interpolated_depth_w
 		);
 	if (
 	  v0.texture_coordinates.has_value() &&
@@ -317,7 +342,8 @@ void SoftwareRasterizer::InterpolateAllAttributes(
 		    v2.texture_coordinates.value(),
 		  },
 		  bary,
-		  vertex_depths
+		  vertex_depths,
+		  inv_interpolated_depth_w
 		);
 	if (v0.normal.has_value() && v1.normal.has_value() && v2.normal.has_value())
 		shading_input.world_normal = InterpolateAttribute(
@@ -327,7 +353,8 @@ void SoftwareRasterizer::InterpolateAllAttributes(
 		                                 v2.normal.value(),
 		                               },
 		                               bary,
-		                               vertex_depths
+		                               vertex_depths,
+		                               inv_interpolated_depth_w
 		)
 		                               .Normalized();
 	if (
@@ -340,7 +367,8 @@ void SoftwareRasterizer::InterpolateAllAttributes(
 		                                  v2.tangent.value(),
 		                                },
 		                                bary,
-		                                vertex_depths
+		                                vertex_depths,
+		                                inv_interpolated_depth_w
 		)
 		                                .Normalized();
 	if (
@@ -355,7 +383,8 @@ void SoftwareRasterizer::InterpolateAllAttributes(
 		                                    v2.bitangent.value(),
 		                                  },
 		                                  bary,
-		                                  vertex_depths
+		                                  vertex_depths,
+		                                  inv_interpolated_depth_w
 		)
 		                                  .Normalized();
 }
@@ -364,7 +393,8 @@ template<typename T>
 T SoftwareRasterizer::InterpolateAttribute(
   const std::array<T, 3>& attributes,
   const Vector2& barycentric_coordinates,
-  const std::optional<std::array<float, 3>>& depths
+  const std::optional<std::array<float, 3>>& depths,
+  float inv_interpolated_depth_w
 )
 {
 	const auto w1 {barycentric_coordinates.x};
@@ -374,7 +404,8 @@ T SoftwareRasterizer::InterpolateAttribute(
 		return attributes.at(0) * w0 +
 		  attributes.at(1) * w1 +
 		  attributes.at(2) * w2;
-	return attributes.at(0) / w0 * depths->at(0) +
-	  attributes.at(1) / w1 * depths->at(1) +
-	  attributes.at(2) / w2 * depths->at(2);
+	return (attributes.at(0) / depths->at(0) * w0 +
+	        attributes.at(1) / depths->at(1) * w1 +
+	        attributes.at(2) / depths->at(2) * w2) *
+	  inv_interpolated_depth_w;
 }
