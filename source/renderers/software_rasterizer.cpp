@@ -236,7 +236,7 @@ void SoftwareRasterizer::WriteColorToScreen(
 
 ColorRgba SoftwareRasterizer::ShadeFragment(
   const ShadingInput& shading_input,
-  uint32_t object_id
+  const uint32_t object_id
 ) const
 {
 	switch (context_->debug_params.visualization_mode)
@@ -267,10 +267,7 @@ ColorRgba SoftwareRasterizer::ShadeFragment(
 		const auto& surface {
 		  mat.GetSurfaceProperties(shading_input, GetScene().textures_factory)
 		};
-		return mat.Shade(shading_input, surface);
-		if (shading_input.color.has_value())
-			return ColorRgba {shading_input.color.value()};
-		return ColorRgba::White();
+		return mat.Shade(shading_input, surface).ToSrgb();
 	}
 	break;
 	}

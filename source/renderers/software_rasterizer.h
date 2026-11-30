@@ -116,7 +116,7 @@ namespace gfx
 		) const
 		{ WriteColorToScreen(GetPixelIndex(screen_x, screen_y), color); }
 
-		ColorRgba
+		[[nodiscard]] ColorRgba
 		ShadeFragment(const ShadingInput& shading_input, uint32_t object_id) const;
 
 		static void InterpolateAllAttributes(

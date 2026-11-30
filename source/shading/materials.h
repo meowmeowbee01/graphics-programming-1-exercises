@@ -233,7 +233,6 @@ namespace gfx
 			  .shading_normal = SampleNormal(params_, input, textures),
 			  .alpha_params = params_.alpha_params
 			};
-
 			if (
 			  input.texture_coordinates.has_value() &&
 			  params_.color_texture.has_value()
