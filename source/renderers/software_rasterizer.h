@@ -33,6 +33,30 @@ namespace gfx
 		std::vector<float> depth_buffer {};
 		static constexpr float kClearDepth {0.f};
 
+		[[nodiscard]] const Scene& GetScene() const
+		{ return *context_->scene_manager->GetActiveScene(); }
+
+		[[nodiscard]] const SceneObject& GetObject(const size_t index) const
+		{ return GetScene().objects.at(index); }
+
+		[[nodiscard]] const SceneObject& GetObject(const RayHitRecord& hit) const
+		{ return GetObject(hit.object_index); }
+
+		[[nodiscard]] const Primitive& GetPrimitive(const uint32_t index) const
+		{ return *GetScene().primitives_factory.Get(index); }
+
+		[[nodiscard]] const Primitive& GetPrimitive(const RayHitRecord& hit) const
+		{ return GetPrimitive(GetObject(hit).primitive_index); }
+
+		[[nodiscard]] const Material& GetMaterial(const uint32_t index) const
+		{ return *GetScene().materials_factory.Get(index); }
+
+		[[nodiscard]] const Material& GetMaterial(const SceneObject& obj) const
+		{ return GetMaterial(obj.material_index); }
+
+		[[nodiscard]] const Material& GetMaterial(const RayHitRecord& hit) const
+		{ return GetMaterial(GetObject(hit)); }
+
 		[[nodiscard]] uint32_t
 		GetPixelIndex(const uint32_t screen_x, const uint32_t screen_y) const
 		{ return screen_x + context_->surface_info.width * screen_y; }
@@ -57,13 +81,14 @@ namespace gfx
 
 		void ClearFrame(const ColorRgba& background_color);
 
-		void RasterizeMesh(const TriangleMesh& mesh_clone);
+		void RasterizeMesh(const TriangleMesh& mesh_clone, uint32_t object_id);
 
 		void RasterizeTriangle(
 		  const Vertex& v0,
 		  const Vertex& v1,
 		  const Vertex& v2,
-		  CullMode cull_mode
+		  CullMode cull_mode,
+		  uint32_t object_id
 		);
 
 		static bool PointInTriangle(
@@ -91,7 +116,8 @@ namespace gfx
 		) const
 		{ WriteColorToScreen(GetPixelIndex(screen_x, screen_y), color); }
 
-		ColorRgba ShadeFragment(const ShadingInput& shading_input) const;
+		ColorRgba
+		ShadeFragment(const ShadingInput& shading_input, uint32_t object_id) const;
 
 		static void InterpolateAllAttributes(
 		  const Vertex& v0,

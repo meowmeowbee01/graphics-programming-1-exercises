@@ -228,11 +228,24 @@ namespace gfx
 		  const Factory<Texture>& textures
 		) const override
 		{
-			//TODO
-			assert(false && "Not Implemented");
-			(void)input;
-			(void)textures;
-			return {};
+			SurfaceProperties props {
+			  .albedo = params_.color,
+			  .shading_normal = SampleNormal(params_, input, textures),
+			  .alpha_params = params_.alpha_params
+			};
+
+			if (
+			  input.texture_coordinates.has_value() &&
+			  params_.color_texture.has_value()
+			)
+			{
+				const auto& tex {*textures.Get(params_.color_texture.value())};
+				const auto sample {tex.Sample(input.texture_coordinates.value())};
+				props.albedo *= tex.IsSrgb() ? sample.ToLinear() : sample;
+			}
+			if (input.color.has_value())
+				props.albedo *= ColorRgba {input.color.value()};
+			return props;
 		}
 
 		[[nodiscard]] ColorRgba Shade(
@@ -240,11 +253,8 @@ namespace gfx
 		  const SurfaceProperties& surface
 		) const override
 		{
-			//TODO
-			assert(false && "Not Implemented");
+			return surface.albedo;
 			(void)input;
-			(void)surface;
-			return {};
 		}
 	};
 
@@ -270,12 +280,23 @@ namespace gfx
 		  const Factory<Texture>& textures
 		) const override
 		{
-			return {
+			SurfaceProperties props {
 			  .albedo = params_.diffuse_color,
-			  .shading_normal = input.world_normal,
+			  .shading_normal = SampleNormal(params_, input, textures),
 			  .alpha_params = params_.alpha_params
 			};
-			(void)textures;
+			if (
+			  input.texture_coordinates.has_value() &&
+			  params_.diffuse_texture.has_value()
+			)
+			{
+				const auto& tex {*textures.Get(params_.diffuse_texture.value())};
+				const auto sample {tex.Sample(input.texture_coordinates.value())};
+				props.albedo *= tex.IsSrgb() ? sample.ToLinear() : sample;
+			}
+			if (input.color.has_value())
+				props.albedo *= ColorRgba {input.color.value()};
+			return props;
 		}
 
 		[[nodiscard]] ColorRgba Shade(
@@ -361,6 +382,8 @@ namespace gfx
 			  props.albedo,
 			  props.metallic
 			);
+			if (input.color.has_value())
+				props.albedo *= ColorRgba {input.color.value()};
 			return props;
 		}
 

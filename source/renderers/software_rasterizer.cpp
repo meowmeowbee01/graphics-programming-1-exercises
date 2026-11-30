@@ -25,7 +25,7 @@ SoftwareRasterizer::~SoftwareRasterizer() = default;
 void SoftwareRasterizer::Render()
 {
 	assert(context_ && "Context not available!");
-	const auto& scene {*context_->scene_manager->GetActiveScene()};
+	const auto& scene {GetScene()};
 	ClearFrame(ColorRgba {.19f, .21f, .26f});
 
 	const auto aspect_ratio {
@@ -41,8 +41,9 @@ void SoftwareRasterizer::Render()
 	  scene.camera.GetProjection(tan_half_fov, aspect_ratio)
 	};
 
-	for (const auto& object : scene.objects)
+	for (uint32_t i {0}; i < scene.objects.size(); ++i)
 	{
+		const auto& object {scene.objects.at(i)};
 		const auto world {
 		  object.instance_transformation.has_value()
 		    ? object.instance_transformation.value()
@@ -52,7 +53,7 @@ void SoftwareRasterizer::Render()
 		                         .GetAs<TriangleMesh>(object.primitive_index)
 		                         ->CloneAs<TriangleMesh>()};
 		TransformMesh(*mesh_clone, world, view, projection);
-		RasterizeMesh(*mesh_clone);
+		RasterizeMesh(*mesh_clone, i);
 	}
 	if (context_->debug_params.visualization_mode == VisualizationMode::kDepth)
 		for (size_t i {0}; i < depth_buffer.size(); ++i)
@@ -82,7 +83,10 @@ void SoftwareRasterizer::ClearFrame(const ColorRgba& background_color)
 	);
 }
 
-void SoftwareRasterizer::RasterizeMesh(const TriangleMesh& mesh_clone)
+void SoftwareRasterizer::RasterizeMesh(
+  const TriangleMesh& mesh_clone,
+  uint32_t object_id
+)
 {
 	const auto is_strip {
 	  mesh_clone.primitive_topology == PrimitiveTopology::kTriangleStrip
@@ -110,7 +114,7 @@ void SoftwareRasterizer::RasterizeMesh(const TriangleMesh& mesh_clone)
 		NdcToScreen(v0.position);
 		NdcToScreen(v1.position);
 		NdcToScreen(v2.position);
-		RasterizeTriangle(v0, v1, v2, mesh_clone.cull_mode);
+		RasterizeTriangle(v0, v1, v2, mesh_clone.cull_mode, object_id);
 	}
 }
 
@@ -118,7 +122,8 @@ void SoftwareRasterizer::RasterizeTriangle(
   const Vertex& v0,
   const Vertex& v1,
   const Vertex& v2,
-  const CullMode cull_mode
+  const CullMode cull_mode,
+  uint32_t object_id
 )
 {
 	const auto& surface_info = context_->surface_info;
@@ -158,7 +163,7 @@ void SoftwareRasterizer::RasterizeTriangle(
 			depth_buffer.at(GetPixelIndex(screen_x, screen_y)) = depth;
 			ShadingInput shading_input {};
 			InterpolateAllAttributes(v0, v1, v2, hit, {}, 1.f, shading_input);
-			const auto color {ShadeFragment(shading_input)};
+			const auto color {ShadeFragment(shading_input, object_id)};
 			WriteColorToScreen(screen_x, screen_y, color);
 		}
 }
@@ -229,8 +234,10 @@ void SoftwareRasterizer::WriteColorToScreen(
 	);
 }
 
-ColorRgba
-SoftwareRasterizer::ShadeFragment(const ShadingInput& shading_input) const
+ColorRgba SoftwareRasterizer::ShadeFragment(
+  const ShadingInput& shading_input,
+  uint32_t object_id
+) const
 {
 	switch (context_->debug_params.visualization_mode)
 	{
@@ -256,8 +263,14 @@ SoftwareRasterizer::ShadeFragment(const ShadingInput& shading_input) const
 	break;
 	default:
 	{
-		if (!shading_input.color.has_value()) return ColorRgba::White();
-		return ColorRgba {shading_input.color.value()};
+		const auto& mat {GetMaterial(GetObject(object_id).material_index)};
+		const auto& surface {
+		  mat.GetSurfaceProperties(shading_input, GetScene().textures_factory)
+		};
+		return mat.Shade(shading_input, surface);
+		if (shading_input.color.has_value())
+			return ColorRgba {shading_input.color.value()};
+		return ColorRgba::White();
 	}
 	break;
 	}
