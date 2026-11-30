@@ -84,11 +84,23 @@ void SoftwareRasterizer::ClearFrame(const ColorRgba& background_color)
 
 void SoftwareRasterizer::RasterizeMesh(const TriangleMesh& mesh_clone)
 {
-	for (size_t i {0}; i < mesh_clone.indices.size(); i += 3)
+	const auto is_strip {
+	  mesh_clone.primitive_topology == PrimitiveTopology::kTriangleStrip
+	};
+	auto step {3};
+	auto max {mesh_clone.indices.size()};
+	if (is_strip)
 	{
+		step = 1;
+		max -= 2;
+	}
+	for (size_t i {0}; i < max; i += step)
+	{
+		const auto i1 {is_strip && i % 2 == 1 ? i + 2 : i + 1};
+		const auto i2 {is_strip && i % 2 == 1 ? i + 1 : i + 2};
 		auto v0 {mesh_clone.vertices.at(mesh_clone.indices.at(i))};
-		auto v1 {mesh_clone.vertices.at(mesh_clone.indices.at(i + 1))};
-		auto v2 {mesh_clone.vertices.at(mesh_clone.indices.at(i + 2))};
+		auto v1 {mesh_clone.vertices.at(mesh_clone.indices.at(i1))};
+		auto v2 {mesh_clone.vertices.at(mesh_clone.indices.at(i2))};
 		if (
 		  NotInFrustum(v0.position) ||
 		  NotInFrustum(v1.position) ||
