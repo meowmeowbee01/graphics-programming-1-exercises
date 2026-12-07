@@ -33,6 +33,10 @@ namespace gfx
 		std::vector<float> depth_buffer {};
 		static constexpr float kClearDepth {0.f};
 
+		Matrix inv_projection_ {};
+		Matrix inv_view_ {};
+		Vector3 camera_position_ {};
+
 		[[nodiscard]] const Scene& GetScene() const
 		{
 			return *context_->scene_manager->GetActiveScene();
@@ -160,6 +164,15 @@ namespace gfx
 			const std::optional<std::array<float, 3>>& depths = {},
 			float inv_interpolated_depth_w = 1.f
 		);
+
+		Vector3 GetWorldPositionFromDepth
+		(
+			float depth,
+			uint32_t screen_x,
+			uint32_t screen_y,
+			const Matrix& inv_projection,
+			const Matrix& inv_view
+		) const;
 	};
 } //namespace gfx
 #endif //SOFTWARE_RASTERIZER_HEADER

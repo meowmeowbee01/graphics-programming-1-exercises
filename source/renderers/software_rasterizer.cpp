@@ -28,18 +28,21 @@ void SoftwareRasterizer::Render()
 	const auto& scene {GetScene()};
 	ClearFrame(ColorRgba {.19f, .21f, .26f});
 
+	const auto& camera {scene.camera};
 	const auto aspect_ratio {
 		static_cast<float>(context_->surface_info.width) / static_cast<float>(
 			context_->surface_info.height)
 	};
 	const auto fov_angle {
-		scene.camera.GetFovAngle() * std::numbers::pi_v<float> / 180.f
+		camera.GetFovAngle() * std::numbers::pi_v<float> / 180.f
 	};
 	const auto tan_half_fov {std::tanf(fov_angle * 0.5f)};
-	const auto view {scene.camera.GetView().GetInverse()};
-	const auto projection {
-		scene.camera.GetProjection(tan_half_fov, aspect_ratio)
-	};
+	const auto view {camera.GetView().GetInverse()};
+	const auto projection {camera.GetProjection(tan_half_fov, aspect_ratio)};
+
+	inv_projection_ = projection.GetInverse();
+	inv_view_ = view.GetInverse();
+	camera_position_ = Vector3 {camera.GetPosition()};
 
 	for (uint32_t i {0}; i < scene.objects.size(); ++i)
 	{
@@ -183,6 +186,19 @@ void SoftwareRasterizer::RasterizeTriangle
 				inv_interpolated_depth_w,
 				shading_input
 			);
+			shading_input.world_position = GetWorldPositionFromDepth
+				(depth, screen_x, screen_y, inv_projection_, inv_view_);
+			shading_input.view_direction = (camera_position_ - shading_input.
+				world_position).Normalized();
+			// #define VIS_WORLD_POS
+			#ifdef VIS_WORLD_POS
+			const Vector3& vd {shading_input.view_direction}; ColorRgba debug_color {
+				(vd.x + 1.f) * 0.5f,
+				(vd.y + 1.f) * 0.5f,
+				(vd.z + 1.f) * 0.5f
+			}; debug_color.Clamp(); WriteColorToScreen
+				(screen_x, screen_y, debug_color); continue;
+			#endif
 			const auto color {ShadeFragment(shading_input, object_id)};
 			WriteColorToScreen(screen_x, screen_y, color);
 		}
@@ -245,6 +261,8 @@ void SoftwareRasterizer::TransformMesh
 void SoftwareRasterizer::WriteColorToScreen
 (const uint32_t pixel_index, const ColorRgba& color) const
 {
+	assert(color.r > 0.f && color.g > 0.f && color.b > 0.f);
+	assert(color.r < 1.f && color.g < 1.f && color.b < 1.f);
 	context_->surface_info.pixel_buffer[pixel_index] = SDL_MapRGB
 	(
 		context_->surface_info.pixel_format_details,
@@ -368,6 +386,30 @@ void SoftwareRasterizer::InterpolateAllAttributes
 			vertex_depths,
 			inv_interpolated_depth_w
 		).Normalized();
+}
+
+Vector3 SoftwareRasterizer::GetWorldPositionFromDepth
+(
+	const float depth,
+	const uint32_t screen_x,
+	const uint32_t screen_y,
+	const Matrix& inv_projection,
+	const Matrix& inv_view
+) const
+{
+	const auto width {static_cast<float>(context_->surface_info.width)};
+	const auto height {static_cast<float>(context_->surface_info.height)};
+	const auto norm_x {(static_cast<float>(screen_x) + 0.5f) / width};
+	const auto norm_y {(static_cast<float>(screen_y) + 0.5f) / height};
+	const Vector4 ndc {
+		norm_x * 2.f - 1.f,
+		(1.f - norm_y) * 2.f - 1.f,
+		depth,
+		1.f
+	};
+	auto view {inv_projection.TransformPoint(ndc)};
+	view /= view.w;
+	return Vector3 {inv_view.TransformPoint(view)};
 }
 
 template<typename T>
