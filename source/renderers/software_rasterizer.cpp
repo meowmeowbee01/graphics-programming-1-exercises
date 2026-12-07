@@ -217,10 +217,10 @@ bool SoftwareRasterizer::PointInTriangle
 	const auto signed_area {
 		Vector2::Cross(v1.position - v0.position, v2.position - v0.position)
 	};
-	if (cull_mode == CullMode::kBackFaceCulling && signed_area <= 0.f)
-		return false;
-	if (cull_mode == CullMode::kFrontFaceCulling && signed_area >= 0.f)
-		return false;
+	if (cull_mode == CullMode::kBackFaceCulling && signed_area <= 0.f) return
+		false;
+	if (cull_mode == CullMode::kFrontFaceCulling && signed_area >= 0.f) return
+		false;
 	if (std::abs(signed_area) < 1e-4f) return false;
 
 	const Vector2 p0 {v0.position};
@@ -249,12 +249,12 @@ void SoftwareRasterizer::TransformMesh
 		vertex.position.x /= vertex.position.w;
 		vertex.position.y /= vertex.position.w;
 		vertex.position.z /= vertex.position.w;
-		if (vertex.normal.has_value())
-			vertex.normal = world_matrix.TransformNormal(vertex.normal.value());
-		if (vertex.tangent.has_value())
-			vertex.tangent = world_matrix.TransformNormal(vertex.tangent.value());
-		if (vertex.bitangent.has_value())
-			vertex.bitangent = world_matrix.TransformNormal(vertex.bitangent.value());
+		if (vertex.normal.has_value()) vertex.normal = world_matrix.TransformNormal
+			(vertex.normal.value());
+		if (vertex.tangent.has_value()) vertex.tangent = world_matrix.
+			TransformNormal(vertex.tangent.value());
+		if (vertex.bitangent.has_value()) vertex.bitangent = world_matrix.
+			TransformNormal(vertex.bitangent.value());
 	}
 }
 
@@ -289,8 +289,8 @@ ColorRgba SoftwareRasterizer::ShadeFragment
 	break;
 	case VisualizationMode::kUv:
 	{
-		if (!shading_input.texture_coordinates.has_value())
-			return ColorRgba::Black();
+		if (!shading_input.texture_coordinates.has_value()) return
+			ColorRgba::Black();
 		return {
 			shading_input.texture_coordinates->x,
 			shading_input.texture_coordinates->y,
