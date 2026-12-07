@@ -214,7 +214,7 @@ StatementMacros:
   - QT_REQUIRE_VERSION
 TableGenBreakInsideDAGArg: DontBreak
 TabWidth: 2
-UseTab: ForIndentation
+UseTab: AlignWithSpaces
 VerilogBreakBetweenInstancePorts: false
 WhitespaceSensitiveMacros:
   - BOOST_PP_STRINGIZE
