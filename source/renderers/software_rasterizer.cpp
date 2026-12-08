@@ -141,11 +141,11 @@ void SoftwareRasterizer::RasterizeTriangle
 	for (uint32_t screen_y {min_y}; screen_y < max_y + 1; ++screen_y)
 		for (uint32_t screen_x {min_x}; screen_x < max_x + 1; ++screen_x)
 		{
-			if (context_->debug_params.show_bounding_boxes)
-			{
-				WriteColorToScreen(screen_x, screen_y, ColorRgba {v0.position});
-				continue;
-			}
+			// if (context_->debug_params.show_bounding_boxes)
+			// {
+			// 	WriteColorToScreen(screen_x, screen_y, ColorRgba {v0.position});
+			// 	continue;
+			// }
 			Vector2 position {
 				static_cast<float>(screen_x) + .5f,
 				static_cast<float>(screen_y) + .5f
@@ -199,7 +199,8 @@ void SoftwareRasterizer::RasterizeTriangle
 			}; debug_color.Clamp(); WriteColorToScreen
 				(screen_x, screen_y, debug_color); continue;
 			#endif
-			const auto color {ShadeFragment(shading_input, object_id)};
+			auto color {ShadeFragment(shading_input, object_id)};
+			color.Clamp();
 			WriteColorToScreen(screen_x, screen_y, color);
 		}
 }
@@ -217,10 +218,10 @@ bool SoftwareRasterizer::PointInTriangle
 	const auto signed_area {
 		Vector2::Cross(v1.position - v0.position, v2.position - v0.position)
 	};
-	if (cull_mode == CullMode::kBackFaceCulling && signed_area <= 0.f) return
-		false;
-	if (cull_mode == CullMode::kFrontFaceCulling && signed_area >= 0.f) return
-		false;
+	if (cull_mode == CullMode::kBackFaceCulling && signed_area <= 0.f)
+		return false;
+	if (cull_mode == CullMode::kFrontFaceCulling && signed_area >= 0.f)
+		return false;
 	if (std::abs(signed_area) < 1e-4f) return false;
 
 	const Vector2 p0 {v0.position};
@@ -249,20 +250,22 @@ void SoftwareRasterizer::TransformMesh
 		vertex.position.x /= vertex.position.w;
 		vertex.position.y /= vertex.position.w;
 		vertex.position.z /= vertex.position.w;
-		if (vertex.normal.has_value()) vertex.normal = world_matrix.TransformNormal
-			(vertex.normal.value());
-		if (vertex.tangent.has_value()) vertex.tangent = world_matrix.
-			TransformNormal(vertex.tangent.value());
-		if (vertex.bitangent.has_value()) vertex.bitangent = world_matrix.
-			TransformNormal(vertex.bitangent.value());
+		if (vertex.normal.has_value())
+			vertex.normal = world_matrix.TransformNormal(vertex.normal.value());
+		if (vertex.tangent.has_value())
+			vertex.tangent = world_matrix.TransformVector
+				(vertex.tangent.value()).Normalized();
+		if (vertex.bitangent.has_value())
+			vertex.bitangent = world_matrix.TransformVector
+				(vertex.bitangent.value()).Normalized();
 	}
 }
 
 void SoftwareRasterizer::WriteColorToScreen
 (const uint32_t pixel_index, const ColorRgba& color) const
 {
-	assert(color.r > 0.f && color.g > 0.f && color.b > 0.f);
-	assert(color.r < 1.f && color.g < 1.f && color.b < 1.f);
+	assert(color.r >= 0.f && color.g >= 0.f && color.b >= 0.f);
+	assert(color.r <= 1.f && color.g <= 1.f && color.b <= 1.f);
 	context_->surface_info.pixel_buffer[pixel_index] = SDL_MapRGB
 	(
 		context_->surface_info.pixel_format_details,
@@ -274,8 +277,13 @@ void SoftwareRasterizer::WriteColorToScreen
 }
 
 ColorRgba SoftwareRasterizer::ShadeFragment
-(const ShadingInput& shading_input, const uint32_t object_id) const
+(ShadingInput& shading_input, const uint32_t object_id) const
 {
+	const auto& mat {GetMaterial(GetObject(object_id).material_index)};
+	const auto& surface {
+		mat.GetSurfaceProperties(shading_input, GetScene().textures_factory)
+	};
+	shading_input.world_normal = surface.shading_normal;
 	switch (context_->debug_params.visualization_mode)
 	{
 	case VisualizationMode::kNormals:
@@ -289,8 +297,8 @@ ColorRgba SoftwareRasterizer::ShadeFragment
 	break;
 	case VisualizationMode::kUv:
 	{
-		if (!shading_input.texture_coordinates.has_value()) return
-			ColorRgba::Black();
+		if (!shading_input.texture_coordinates.has_value())
+			return ColorRgba::Black();
 		return {
 			shading_input.texture_coordinates->x,
 			shading_input.texture_coordinates->y,
@@ -298,13 +306,40 @@ ColorRgba SoftwareRasterizer::ShadeFragment
 		};
 	}
 	break;
+	case VisualizationMode::kAlbedo: { return surface.albedo.ToSrgb(); }
+	break;
+	case VisualizationMode::kMetallicRoughness:
+	{
+		return ColorRgba {surface.metallic, surface.roughness, 0.f};
+	}
+	break;
+	case VisualizationMode::kAo: { return ColorRgba {surface.occlusion}; }
+	break;
 	default:
 	{
-		const auto& mat {GetMaterial(GetObject(object_id).material_index)};
-		const auto& surface {
-			mat.GetSurfaceProperties(shading_input, GetScene().textures_factory)
-		};
-		return mat.Shade(shading_input, surface).ToSrgb();
+		if (dynamic_cast<const UnlitMaterial*>(&mat))
+			return mat.Shade(shading_input, surface).Tonemap
+				(context_->debug_params.tone_map_operator).ToSrgb();
+		ColorRgba color {};
+		for (const auto& light : GetScene().lights_factory.GetAll())
+		{
+			const auto dir_to_light {
+				light.type == LightType::kDirectional
+				? -light.direction
+				: (light.origin - shading_input.world_position).Normalized()
+			};
+			const auto observed_area {
+				std::max(Vector3::Dot(shading_input.world_normal, dir_to_light), 0.f)
+			};
+			const auto radiance {
+				CalculateRadiance(light, shading_input.world_position)
+			};
+			shading_input.light_direction = dir_to_light;
+			const auto brdf {mat.Shade(shading_input, surface)};
+			color += radiance * observed_area * brdf;
+		}
+		color *= surface.occlusion;
+		return color.Tonemap(context_->debug_params.tone_map_operator).ToSrgb();
 	}
 	break;
 	}
@@ -410,6 +445,18 @@ Vector3 SoftwareRasterizer::GetWorldPositionFromDepth
 	auto view {inv_projection.TransformPoint(ndc)};
 	view /= view.w;
 	return Vector3 {inv_view.TransformPoint(view)};
+}
+
+ColorRgba SoftwareRasterizer::CalculateRadiance
+(const Light& light, const Vector3& world_position)
+{
+	switch (light.type)
+	{
+	case LightType::kDirectional: return light.color * light.intensity;
+	case LightType::kPoint: return light.color * light.intensity / (world_position
+			- light.origin).SqrMagnitude();
+	default: return ColorRgba::Black();
+	}
 }
 
 template<typename T>

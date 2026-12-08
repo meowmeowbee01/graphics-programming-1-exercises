@@ -143,7 +143,7 @@ namespace gfx
 		) const { WriteColorToScreen(GetPixelIndex(screen_x, screen_y), color); }
 
 		[[nodiscard]] ColorRgba ShadeFragment
-		(const ShadingInput& shading_input, uint32_t object_id) const;
+		(ShadingInput& shading_input, uint32_t object_id) const;
 
 		static void InterpolateAllAttributes
 		(
@@ -173,6 +173,9 @@ namespace gfx
 			const Matrix& inv_projection,
 			const Matrix& inv_view
 		) const;
+
+		static ColorRgba CalculateRadiance
+		(const Light& light, const Vector3& world_position);
 	};
 } //namespace gfx
 #endif //SOFTWARE_RASTERIZER_HEADER
