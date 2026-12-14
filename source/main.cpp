@@ -226,6 +226,7 @@ int main(int, char**)
 	#if defined(HARDWARE_RASTERIZER) && USE_MANUAL_GL_CONTEXT == 0
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 	constexpr SDL_WindowFlags window_flags {SDL_WINDOW_OPENGL};
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
 	#else
 	constexpr SDL_WindowFlags window_flags {0};
 	#endif

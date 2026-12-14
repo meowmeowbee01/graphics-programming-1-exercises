@@ -5,6 +5,75 @@
 //==============================================================
 #include <hardware_rasterizer.h>
 using namespace gfx;
+#ifdef GFX_DEBUG
+namespace
+{
+	// The driver calls this for every error, warning and performance hint it has
+	// to report, instead of us polling glGetError() after each call ourselves.
+	void GLAD_API_PTR GLDebugCallback
+	(
+		const GLenum source,
+		const GLenum type,
+		GLuint id,
+		const GLenum severity,
+		GLsizei /*length*/,
+		const GLchar* message,
+		const void* user_param
+	)
+	{
+		const auto* ctx = static_cast<const Context*>(user_param);
+		if (!ctx || !ctx->logger) return;
+
+		const char* source_text = "Other";
+		switch (source)
+		{
+		case GL_DEBUG_SOURCE_API: source_text = "API";
+			break;
+		case GL_DEBUG_SOURCE_WINDOW_SYSTEM: source_text = "WindowSystem";
+			break;
+		case GL_DEBUG_SOURCE_SHADER_COMPILER: source_text = "Shader";
+			break;
+		case GL_DEBUG_SOURCE_THIRD_PARTY: source_text = "ThirdParty";
+			break;
+		case GL_DEBUG_SOURCE_APPLICATION: source_text = "Application";
+			break;
+		default: break;
+		}
+
+		const char* type_text = "Other";
+		switch (type)
+		{
+		case GL_DEBUG_TYPE_ERROR: type_text = "Error";
+			break;
+		case GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR: type_text = "Deprecated";
+			break;
+		case GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR: type_text = "Undefined";
+			break;
+		case GL_DEBUG_TYPE_PORTABILITY: type_text = "Portability";
+			break;
+		case GL_DEBUG_TYPE_PERFORMANCE: type_text = "Performance";
+			break;
+		case GL_DEBUG_TYPE_MARKER: type_text = "Marker";
+			break;
+		default: break;
+		}
+
+		// Severity picks the log level, so errors stand out from hints.
+		switch (severity)
+		{
+		case GL_DEBUG_SEVERITY_HIGH: ctx->logger->LogError
+				("[GL] {} {} ({}): {}", source_text, type_text, id, message);
+			break;
+		case GL_DEBUG_SEVERITY_MEDIUM: ctx->logger->LogWarning
+				("[GL] {} {} ({}): {}", source_text, type_text, id, message);
+			break;
+		default: ctx->logger->LogInfo
+				("[GL] {} {} ({}): {}", source_text, type_text, id, message);
+			break;
+		}
+	}
+}
+#endif
 
 //=============================================================================
 //Construction / Destruction
@@ -33,10 +102,62 @@ HardwareRasterizer::HardwareRasterizer(Context* const context)
 		"[HW Rasterizer] Renderer: {}",
 		reinterpret_cast<const char*>(glGetString(GL_RENDERER))
 	);
+
+	#if defined(GFX_DEBUG)
+	if (GLAD_GL_VERSION_4_3 || GLAD_GL_KHR_debug)
+	{
+		glEnable(GL_DEBUG_OUTPUT);
+		glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
+		glDebugMessageCallback(GLDebugCallback, context_);
+		glDebugMessageControl
+		(
+			GL_DEBUG_SOURCE_API,
+			GL_DONT_CARE,
+			GL_DEBUG_SEVERITY_NOTIFICATION,
+			0,
+			nullptr,
+			GL_FALSE
+		);
+
+		// Send one message of our own through the pipeline we just built. Output is
+		// synchronous, so the callback runs before this returns: the line it logs is
+		// proof of the whole path. No line in the log = debug output is not working.
+		glDebugMessageInsert
+		(
+			GL_DEBUG_SOURCE_APPLICATION,
+			GL_DEBUG_TYPE_OTHER,
+			0,
+			GL_DEBUG_SEVERITY_NOTIFICATION,
+			-1,
+			"GL debug output enabled"
+		);
+	}
+	else
+		context_->logger->LogWarning
+		(
+			"[HW Rasterizer] GL debug output unavailable "
+			"(needs GL 4.3 or KHR_debug), GL errors will be silent."
+		);
+	#endif
+
+	// Load and compile shaders.
+	const std::string vert_source = LoadShaderFile
+		("resources/shaders/scene.vert");
+	const std::string frag_source = LoadShaderFile
+		("resources/shaders/scene.frag");
+	if (vert_source.empty() || frag_source.empty())
+	{
+		context_->logger->LogError("[HW Rasterizer] Failed to load shader files!");
+		return;
+	}
+	shader_program_ = CreateShaderProgram(vert_source, frag_source);
+	if (!shader_program_) return;
 }
 
 HardwareRasterizer::~HardwareRasterizer()
 {
+	if (shader_program_)
+		glDeleteProgram(shader_program_);
 	gladLoaderUnloadGL();
 	DestroyGLContext();
 }
@@ -59,6 +180,16 @@ void HardwareRasterizer::Render()
 
 	glClearColor(.19f, .21f, .26f, 1.f);
 	glClear(GL_COLOR_BUFFER_BIT);
+
+	if (!shader_program_)
+	{
+		SwapBuffers();
+		return;
+	}
+
+	glUseProgram(shader_program_);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glUseProgram(0);
 
 	SwapBuffers();
 }
@@ -97,7 +228,76 @@ void HardwareRasterizer::DestroyGLContext()
 	}
 }
 
-void HardwareRasterizer::SwapBuffers()
+void HardwareRasterizer::SwapBuffers() const
 {
 	SDL_GL_SwapWindow(context_->surface_info.sdl_window);
+}
+
+GLuint HardwareRasterizer::CompileShader
+(GLenum type, const std::string& source) const
+{
+	assert(context_ && "Context not available");
+	const auto shader {glCreateShader(type)};
+	const auto src {source.c_str()};
+	glShaderSource(shader, 1, &src, nullptr);
+	glCompileShader(shader);
+
+	GLint success {0};
+	glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
+	if (!success)
+	{
+		std::array<char, 512> info_log {};
+		glGetShaderInfoLog(shader, 512, nullptr, info_log.data());
+		context_->logger->LogError
+			("[HW Rasterizer] Shader compilation failed: {}", info_log.data());
+		glDeleteShader(shader);
+		return 0;
+	}
+	return shader;
+}
+
+GLuint HardwareRasterizer::CreateShaderProgram
+(const std::string& vertex_source, const std::string& fragment_source) const
+{
+	assert(context_ && "Context not available");
+	const GLuint vert = CompileShader(GL_VERTEX_SHADER, vertex_source);
+	const GLuint frag = CompileShader(GL_FRAGMENT_SHADER, fragment_source);
+	if (!vert || !frag)
+	{
+		if (vert)
+			glDeleteShader(vert);
+		if (frag)
+			glDeleteShader(frag);
+		return 0;
+	}
+
+	const GLuint program = glCreateProgram();
+	glAttachShader(program, vert);
+	glAttachShader(program, frag);
+	glLinkProgram(program);
+
+	glDeleteShader(vert);
+	glDeleteShader(frag);
+
+	GLint success = 0;
+	glGetProgramiv(program, GL_LINK_STATUS, &success);
+	if (!success)
+	{
+		std::array<char, 512> info_log {};
+		glGetProgramInfoLog(program, 512, nullptr, info_log.data());
+		context_->logger->LogError
+			("[HW Rasterizer] Shader linking failed:\n{}", info_log.data());
+		glDeleteProgram(program);
+		return 0;
+	}
+	return program;
+}
+
+std::string HardwareRasterizer::LoadShaderFile(const std::string& path)
+{
+	std::ifstream file {path};
+	if (!file.is_open()) return {};
+	std::stringstream ss {};
+	ss << file.rdbuf();
+	return ss.str();
 }

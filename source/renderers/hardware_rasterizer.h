@@ -7,6 +7,9 @@
 #define HARDWARE_RASTERIZER_HEADER
 
 //--- Standard Includes ---
+#include <string>
+#include <fstream>
+#include <sstream>
 
 //--- External Includes ---
 #include <glad/gl.h>
@@ -34,10 +37,19 @@ namespace gfx
 
 	private:
 		void* gl_context_ {nullptr};
+		GLuint shader_program_ {0};
 
 		void CreateGLContext();
 		void DestroyGLContext();
-		void SwapBuffers();
+		void SwapBuffers() const;
+
+		GLuint CompileShader(GLenum type, const std::string& source) const;
+		GLuint CreateShaderProgram
+		(
+			const std::string& vertex_source,
+			const std::string& fragment_source
+		) const;
+		static std::string LoadShaderFile(const std::string& path);
 	};
 } //namespace gfx
 #endif //HARDWARE_RASTERIZER_HEADER
