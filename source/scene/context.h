@@ -25,6 +25,7 @@ namespace gfx
 	//--- Additional Helpers ---
 	struct SurfaceInfo final
 	{
+		SDL_Window* sdl_window {nullptr};
 		const SDL_PixelFormatDetails* pixel_format_details {nullptr};
 		uint32_t* pixel_buffer {nullptr};
 		void* window_os_handle {nullptr};

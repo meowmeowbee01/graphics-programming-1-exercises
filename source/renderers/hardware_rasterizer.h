@@ -9,6 +9,7 @@
 //--- Standard Includes ---
 
 //--- External Includes ---
+#include <glad/gl.h>
 
 //--- Framework Includes ---
 #include <renderer.h>
@@ -30,6 +31,13 @@ namespace gfx
 
 		//--- Public Functions ---
 		void Render() override;
+
+	private:
+		void* gl_context_ {nullptr};
+
+		void CreateGLContext();
+		void DestroyGLContext();
+		void SwapBuffers();
 	};
 } //namespace gfx
 #endif //HARDWARE_RASTERIZER_HEADER

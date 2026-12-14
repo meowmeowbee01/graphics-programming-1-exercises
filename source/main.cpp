@@ -65,8 +65,8 @@ namespace
 				(frame_end - frame_start_).count()
 			};
 
-			if (frame_duration_ms < target_ms_)
-				SDL_Delay(static_cast<uint32_t>(target_ms_ - frame_duration_ms));
+			if (frame_duration_ms < target_ms_) SDL_Delay
+				(static_cast<uint32_t>(target_ms_ - frame_duration_ms));
 		}
 
 		FrameLimiter(const FrameLimiter&) = delete;
@@ -106,8 +106,9 @@ namespace
 		std::ostringstream filename; filename << "screenshots/screenshot_" <<
 			std::put_time
 			(&tm_buf, "%Y%m%d_%H%M%S") << ".bmp"; std::filesystem::create_directories
-			("screenshots"); if (SDL_SaveBMP(surface, filename.str().c_str()))
-			logger.LogInfo("[Screenshot] Saved: {}", filename.str());
+			("screenshots"); if (SDL_SaveBMP
+			(surface, filename.str().c_str())) logger.LogInfo
+			("[Screenshot] Saved: {}", filename.str());
 		else logger.LogError("[Screenshot] Failed: {}", SDL_GetError());
 		#else
 		//Read back the GPU framebuffer via glReadPixels, create an SDL_Surface, and
@@ -160,8 +161,8 @@ namespace
 		);
 		if (screenshot)
 		{
-			if (SDL_SaveBMP(screenshot, filename.str().c_str()))
-				logger.LogInfo("[Screenshot] Saved: {}", filename.str());
+			if (SDL_SaveBMP(screenshot, filename.str().c_str())) logger.LogInfo
+				("[Screenshot] Saved: {}", filename.str());
 			else logger.LogError("[Screenshot] Failed: {}", SDL_GetError());
 			SDL_DestroySurface(screenshot);
 		}
@@ -222,7 +223,13 @@ int main(int, char**)
 		nullptr,
 		SDL_DestroyWindow
 	};
-	window.reset(SDL_CreateWindow(window_title, width, height, 0));
+	#if defined(HARDWARE_RASTERIZER) && USE_MANUAL_GL_CONTEXT == 0
+	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+	constexpr SDL_WindowFlags window_flags {SDL_WINDOW_OPENGL};
+	#else
+	constexpr SDL_WindowFlags window_flags {0};
+	#endif
+	window.reset(SDL_CreateWindow(window_title, width, height, window_flags));
 	if (!window)
 	{
 		context.logger->LogCritical("SDL_CreateWindow failed: {}", SDL_GetError());
@@ -232,6 +239,7 @@ int main(int, char**)
 
 	//Set options - disable resizing for now.
 	SDL_SetWindowResizable(window.get(), false);
+	context.surface_info.sdl_window = window.get();
 
 	//Get the surface information. This will be either a handle or pixel buffer.
 	SDL_Surface* surface = nullptr;
@@ -405,18 +413,18 @@ int main(int, char**)
 				active_scene->camera.Yaw(-mouse_x * current_rotation_speed);
 
 				//Right Mouse + WASD: Fly around with look.
-				if (keyboard_state[SDL_SCANCODE_W])
-					active_scene->camera.MoveForward(current_movement_speed);
-				if (keyboard_state[SDL_SCANCODE_S])
-					active_scene->camera.MoveForward(-current_movement_speed);
-				if (keyboard_state[SDL_SCANCODE_A])
-					active_scene->camera.MoveRight(-current_movement_speed);
-				if (keyboard_state[SDL_SCANCODE_D])
-					active_scene->camera.MoveRight(current_movement_speed);
-				if (keyboard_state[SDL_SCANCODE_Q])
-					active_scene->camera.MoveUp(-current_movement_speed);
-				if (keyboard_state[SDL_SCANCODE_E])
-					active_scene->camera.MoveUp(current_movement_speed);
+				if (keyboard_state[SDL_SCANCODE_W]) active_scene->camera.MoveForward
+					(current_movement_speed);
+				if (keyboard_state[SDL_SCANCODE_S]) active_scene->camera.MoveForward
+					(-current_movement_speed);
+				if (keyboard_state[SDL_SCANCODE_A]) active_scene->camera.MoveRight
+					(-current_movement_speed);
+				if (keyboard_state[SDL_SCANCODE_D]) active_scene->camera.MoveRight
+					(current_movement_speed);
+				if (keyboard_state[SDL_SCANCODE_Q]) active_scene->camera.MoveUp
+					(-current_movement_speed);
+				if (keyboard_state[SDL_SCANCODE_E]) active_scene->camera.MoveUp
+					(current_movement_speed);
 			}
 			//Middle Mouse Button: Pan (move up/down/left/right).
 			else if (mouse_state & SDL_BUTTON_MMASK)
@@ -435,8 +443,8 @@ int main(int, char**)
 		}
 
 		//--------- Update ---------
-		if (context.debug_params.print_timer)
-			context.timer->PrintInformation(2.0, context.logger.get());
+		if (context.debug_params.print_timer) context.timer->PrintInformation
+			(2.0, context.logger.get());
 		context.scene_manager->UpdateActiveScene
 		(
 			context.timer->GetDeltaTime() / 1000.0,
