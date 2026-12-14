@@ -5,8 +5,8 @@
 //==============================================================
 //--- Renderer Selection ---
 // #define SOFTWARE_PATH_TRACER
-#define SOFTWARE_RASTERIZER
-//#define HARDWARE_RASTERIZER
+// #define SOFTWARE_RASTERIZER
+#define HARDWARE_RASTERIZER
 
 //--- Defines ---
 #if defined(HARDWARE_RASTERIZER)
@@ -65,8 +65,8 @@ namespace
 				(frame_end - frame_start_).count()
 			};
 
-			if (frame_duration_ms < target_ms_) SDL_Delay
-				(static_cast<uint32_t>(target_ms_ - frame_duration_ms));
+			if (frame_duration_ms < target_ms_)
+				SDL_Delay(static_cast<uint32_t>(target_ms_ - frame_duration_ms));
 		}
 
 		FrameLimiter(const FrameLimiter&) = delete;
@@ -94,33 +94,6 @@ namespace
 		{
 			logger.LogError("[Screenshot] No surface available.");
 			return;
-		}
-
-		const auto now {std::chrono::system_clock::now()};
-		const auto time {std::chrono::system_clock::to_time_t(now)};
-		std::tm tm_buf {};
-		#ifdef _WIN32
-		localtime_s(&tm_buf, &time);
-		#else
-		localtime_r(&time, &tm_buf);
-		#endif
-
-		std::ostringstream filename;
-		filename << "screenshots/screenshot_" << std::put_time
-			(&tm_buf, "%Y%m%d_%H%M%S") << ".bmp";
-
-		std::filesystem::create_directories("screenshots");
-
-		if (SDL_SaveBMP(surface, filename.str().c_str())) logger.LogInfo
-			("[Screenshot] Saved: {}", filename.str());
-		else logger.LogError("[Screenshot] Failed: {}", SDL_GetError());
-		#else
-		//Read back the GPU framebuffer via glReadPixels, create an SDL_Surface, and
-		//save.
-		int w = 0, h = 0; SDL_GetWindowSize(window, &w, &h); if (w <= 0 || h <= 0)
-		{
-			logger.LogError("[Screenshot] Invalid window size.");
-			return;
 		} const auto now {std::chrono::system_clock::now()}; const auto time {
 			std::chrono::system_clock::to_time_t(now)
 		}; std::tm tm_buf {};
@@ -133,15 +106,41 @@ namespace
 		std::ostringstream filename; filename << "screenshots/screenshot_" <<
 			std::put_time
 			(&tm_buf, "%Y%m%d_%H%M%S") << ".bmp"; std::filesystem::create_directories
-			("screenshots");
+			("screenshots"); if (SDL_SaveBMP(surface, filename.str().c_str()))
+			logger.LogInfo("[Screenshot] Saved: {}", filename.str());
+		else logger.LogError("[Screenshot] Failed: {}", SDL_GetError());
+		#else
+		//Read back the GPU framebuffer via glReadPixels, create an SDL_Surface, and
+		//save.
+		int w = 0, h = 0;
+		SDL_GetWindowSize(window, &w, &h);
+		if (w <= 0 || h <= 0)
+		{
+			logger.LogError("[Screenshot] Invalid window size.");
+			return;
+		}
+		const auto now {std::chrono::system_clock::now()};
+		const auto time {std::chrono::system_clock::to_time_t(now)};
+		std::tm tm_buf {};
+		#ifdef _WIN32
+		localtime_s(&tm_buf, &time);
+		#else
+		localtime_r(&time, &tm_buf);
+		#endif
+
+		std::ostringstream filename;
+		filename << "screenshots/screenshot_" << std::put_time
+			(&tm_buf, "%Y%m%d_%H%M%S") << ".bmp";
+		std::filesystem::create_directories("screenshots");
 
 		//Read pixels from the front buffer (RGBA, bottom-to-top).
-		std::vector<uint8_t> pixels(static_cast<size_t>(w * h * 4)); glReadPixels
-			(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+		std::vector<uint8_t> pixels(static_cast<size_t>(w * h * 4));
+		glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 
 		//glReadPixels returns rows bottom-to-top; flip vertically for BMP.
-		const size_t row_bytes {static_cast<size_t>(w) * 4}; std::vector<uint8_t>
-			row_temp(row_bytes); for (int y = 0; y < h / 2; ++y)
+		const size_t row_bytes {static_cast<size_t>(w) * 4};
+		std::vector<uint8_t> row_temp(row_bytes);
+		for (int y = 0; y < h / 2; ++y)
 		{
 			uint8_t* top = pixels.data() + y * row_bytes;
 			uint8_t* bot = pixels.data() + (h - 1 - y) * row_bytes;
@@ -158,10 +157,11 @@ namespace
 			SDL_PIXELFORMAT_RGBA32,
 			pixels.data(),
 			static_cast<int>(row_bytes)
-		); if (screenshot)
+		);
+		if (screenshot)
 		{
-			if (SDL_SaveBMP(screenshot, filename.str().c_str())) logger.LogInfo
-				("[Screenshot] Saved: {}", filename.str());
+			if (SDL_SaveBMP(screenshot, filename.str().c_str()))
+				logger.LogInfo("[Screenshot] Saved: {}", filename.str());
 			else logger.LogError("[Screenshot] Failed: {}", SDL_GetError());
 			SDL_DestroySurface(screenshot);
 		}
@@ -246,23 +246,24 @@ int main(int, char**)
 	{
 		(void)surface;
 		SDL_PropertiesID props = SDL_GetWindowProperties(window.get());
-	#if defined(GFX_PLATFORM_WINDOWS)
-	context.surface_info.window_os_handle = SDL_GetPointerProperty
-		(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
-	#elif defined(GFX_PLATFORM_WAYLAND)
-	context.surface_info.window_os_handle = SDL_GetPointerProperty
-		(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr); context.
-		surface_info.display_os_handle = SDL_GetPointerProperty
-		(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
-	#elif defined(GFX_PLATFORM_X11)
-	context.surface_info.window_os_handle = reinterpret_cast<void*>(static_cast<
-		uintptr_t>(SDL_GetNumberProperty
-		(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0))); context.surface_info.
-		display_os_handle = SDL_GetPointerProperty
-		(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
-	#endif
-	//Set initial dimensions for the GPU renderer.
-	context.surface_info.width = width; context.surface_info.height = height;
+		#if defined(GFX_PLATFORM_WINDOWS)
+		context.surface_info.window_os_handle = SDL_GetPointerProperty
+			(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+		#elif defined(GFX_PLATFORM_WAYLAND)
+		context.surface_info.window_os_handle = SDL_GetPointerProperty
+			(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr); context.
+			surface_info.display_os_handle = SDL_GetPointerProperty
+			(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
+		#elif defined(GFX_PLATFORM_X11)
+		context.surface_info.window_os_handle = reinterpret_cast<void*>(static_cast<
+			uintptr_t>(SDL_GetNumberProperty
+			(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0)));
+		context.surface_info.display_os_handle = SDL_GetPointerProperty
+			(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
+		#endif
+		//Set initial dimensions for the GPU renderer.
+		context.surface_info.width = width;
+		context.surface_info.height = height;
 	}
 	#endif
 
@@ -286,10 +287,10 @@ int main(int, char**)
 	context.scene_manager->NextScene();
 
 	#elif defined(SOFTWARE_RASTERIZER)
-	context.scene_manager->CreateScene<AlphaBlendModeTestScene>();
-	context.scene_manager->CreateScene<DamagedHelmetScene>();
-	context.scene_manager->CreateScene<QuadScene>();
-	context.scene_manager->CreateScene<ColorTriangleScene>();
+	context.scene_manager->CreateScene<AlphaBlendModeTestScene>(); context.
+		scene_manager->CreateScene<DamagedHelmetScene>(); context.scene_manager->
+		CreateScene<QuadScene>(); context.scene_manager->CreateScene<
+		ColorTriangleScene>();
 	//context.scene_manager->CreateScene<WorldTriangleScene>();
 	//context.scene_manager->CreateScene<NdcTriangleScene>();
 
@@ -404,18 +405,18 @@ int main(int, char**)
 				active_scene->camera.Yaw(-mouse_x * current_rotation_speed);
 
 				//Right Mouse + WASD: Fly around with look.
-				if (keyboard_state[SDL_SCANCODE_W]) active_scene->camera.MoveForward
-					(current_movement_speed);
-				if (keyboard_state[SDL_SCANCODE_S]) active_scene->camera.MoveForward
-					(-current_movement_speed);
-				if (keyboard_state[SDL_SCANCODE_A]) active_scene->camera.MoveRight
-					(-current_movement_speed);
-				if (keyboard_state[SDL_SCANCODE_D]) active_scene->camera.MoveRight
-					(current_movement_speed);
-				if (keyboard_state[SDL_SCANCODE_Q]) active_scene->camera.MoveUp
-					(-current_movement_speed);
-				if (keyboard_state[SDL_SCANCODE_E]) active_scene->camera.MoveUp
-					(current_movement_speed);
+				if (keyboard_state[SDL_SCANCODE_W])
+					active_scene->camera.MoveForward(current_movement_speed);
+				if (keyboard_state[SDL_SCANCODE_S])
+					active_scene->camera.MoveForward(-current_movement_speed);
+				if (keyboard_state[SDL_SCANCODE_A])
+					active_scene->camera.MoveRight(-current_movement_speed);
+				if (keyboard_state[SDL_SCANCODE_D])
+					active_scene->camera.MoveRight(current_movement_speed);
+				if (keyboard_state[SDL_SCANCODE_Q])
+					active_scene->camera.MoveUp(-current_movement_speed);
+				if (keyboard_state[SDL_SCANCODE_E])
+					active_scene->camera.MoveUp(current_movement_speed);
 			}
 			//Middle Mouse Button: Pan (move up/down/left/right).
 			else if (mouse_state & SDL_BUTTON_MMASK)
@@ -434,8 +435,8 @@ int main(int, char**)
 		}
 
 		//--------- Update ---------
-		if (context.debug_params.print_timer) context.timer->PrintInformation
-			(2.0, context.logger.get());
+		if (context.debug_params.print_timer)
+			context.timer->PrintInformation(2.0, context.logger.get());
 		context.scene_manager->UpdateActiveScene
 		(
 			context.timer->GetDeltaTime() / 1000.0,
@@ -468,9 +469,7 @@ int main(int, char**)
 			SDL_SetWindowTitle(window.get(), title.c_str());
 		}
 		#if USE_CPU_SURFACE == 1
-		{
-			SDL_UpdateWindowSurface(window.get());
-		}
+		{ SDL_UpdateWindowSurface(window.get()); }
 		#endif
 	}
 
