@@ -21,6 +21,7 @@ namespace gfx
 		explicit SoftwareRasterizer(Context* context);
 		~SoftwareRasterizer() override;
 
+
 		SoftwareRasterizer(const SoftwareRasterizer&) = delete;
 		SoftwareRasterizer& operator=(const SoftwareRasterizer&) = delete;
 		SoftwareRasterizer(SoftwareRasterizer&&) = delete;
@@ -104,7 +105,20 @@ namespace gfx
 
 		void ClearFrame(const ColorRgba& background_color);
 
-		void RasterizeMesh(const TriangleMesh& mesh_clone, uint32_t object_id);
+		void RasterizeObject
+		(
+			const Matrix& view,
+			const Matrix& projection,
+			const SceneObject& object,
+			bool is_opaque_pass = true
+		);
+
+		void RasterizeMesh
+		(
+			const TriangleMesh& mesh_clone,
+			uint32_t object_id,
+			bool is_opaque_pass = true
+		);
 
 		void RasterizeTriangle
 		(
@@ -112,7 +126,8 @@ namespace gfx
 			const Vertex& v1,
 			const Vertex& v2,
 			CullMode cull_mode,
-			uint32_t object_id
+			uint32_t object_id,
+			bool is_opaque_pass = true
 		);
 
 		static bool PointInTriangle
@@ -142,7 +157,7 @@ namespace gfx
 			const ColorRgba& color
 		) const { WriteColorToScreen(GetPixelIndex(screen_x, screen_y), color); }
 
-		[[nodiscard]] ColorRgba ShadeFragment
+		[[nodiscard]] std::optional<ColorRgba> ShadeFragment
 		(ShadingInput& shading_input, uint32_t object_id) const;
 
 		static void InterpolateAllAttributes
