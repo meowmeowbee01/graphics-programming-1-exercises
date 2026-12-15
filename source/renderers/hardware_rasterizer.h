@@ -18,6 +18,7 @@
 
 //--- Framework Includes ---
 #include <renderer.h>
+#include <gpu_material_data.h>
 
 namespace gfx
 {
@@ -87,6 +88,8 @@ namespace gfx
 		void ReleaseGpuResources();
 
 		static GpuTexture UploadTexture(const Texture& texture);
+
+		void SetMaterialUniforms(const Material& material);
 	};
 } //namespace gfx
 #endif //HARDWARE_RASTERIZER_HEADER
