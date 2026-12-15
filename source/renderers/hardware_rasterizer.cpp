@@ -309,6 +309,12 @@ void HardwareRasterizer::Render()
 		cam_pos.z
 	);
 
+	glUniform1i
+	(
+		glGetUniformLocation(shader_program_, "u_ToneMapOperator"),
+		static_cast<int>(context_->debug_params.tone_map_operator)
+	);
+
 	for (const auto& object : scene->objects) DrawObject(object, *scene);
 
 	glUseProgram(0);
