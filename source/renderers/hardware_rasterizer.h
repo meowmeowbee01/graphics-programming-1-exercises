@@ -21,6 +21,11 @@
 
 namespace gfx
 {
+	struct GpuTexture final
+	{
+		GLuint id {0};
+	};
+
 	struct GpuMesh final
 	{
 		GLuint vao {0};
@@ -33,6 +38,7 @@ namespace gfx
 	{
 		std::array<float, 3> position {};
 		std::array<float, 3> color {};
+		std::array<float, 2> tex_coord {};
 	};
 
 	//--- Hardware Rasterizer ---
@@ -56,6 +62,7 @@ namespace gfx
 		GLuint shader_program_ {0};
 		std::unordered_map<uint32_t, GpuMesh> mesh_cache_ {};
 		const Scene* cached_scene_ {nullptr};
+		std::unordered_map<uint32_t, GpuTexture> texture_cache_ {};
 
 		void CreateGLContext();
 		void DestroyGLContext();
@@ -71,9 +78,11 @@ namespace gfx
 		static std::string LoadShaderFile(const std::string& path);
 
 		static GpuMesh UploadMesh(const TriangleMesh& mesh);
-		void DrawObject(const SceneObject& object);
+		void DrawObject(const SceneObject& object, const Scene& scene);
 		void UploadSceneToGpu(const Scene& scene);
 		void ReleaseGpuResources();
+
+		static GpuTexture UploadTexture(const Texture& texture);
 	};
 } //namespace gfx
 #endif //HARDWARE_RASTERIZER_HEADER

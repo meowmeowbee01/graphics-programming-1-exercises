@@ -227,6 +227,7 @@ int main(int, char**)
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 	constexpr SDL_WindowFlags window_flags {SDL_WINDOW_OPENGL};
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
+	SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, 1);
 	#else
 	constexpr SDL_WindowFlags window_flags {0};
 	#endif
@@ -305,6 +306,7 @@ int main(int, char**)
 
 	context.scene_manager->NextScene();
 	#elif defined(HARDWARE_RASTERIZER)
+	context.scene_manager->CreateScene<QuadScene>();
 	context.scene_manager->CreateScene<ColorTriangleScene>();
 
 	context.scene_manager->NextScene();

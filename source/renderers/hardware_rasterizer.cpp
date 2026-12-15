@@ -140,6 +140,8 @@ HardwareRasterizer::HardwareRasterizer(Context* const context)
 		);
 	#endif
 
+	glEnable(GL_FRAMEBUFFER_SRGB);
+
 	if (glClipControl)
 		glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
 	else
@@ -192,7 +194,8 @@ void HardwareRasterizer::Render()
 		static_cast<GLsizei>(surface_info.height)
 	);
 
-	glClearColor(.19f, .21f, .26f, 1.f);
+	const auto clear_color {ColorRgba {.19f, .21f, .26f}.ToLinear()};
+	glClearColor(clear_color.r, clear_color.g, clear_color.b, 1.f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 	if (!shader_program_)
@@ -230,7 +233,7 @@ void HardwareRasterizer::Render()
 	};
 	glUniformMatrix4fv(vp_loc, 1, GL_FALSE, &view_proj[0][0]);
 
-	for (const auto& object : scene->objects) DrawObject(object);
+	for (const auto& object : scene->objects) DrawObject(object, *scene);
 
 	glUseProgram(0);
 
@@ -362,6 +365,12 @@ GpuMesh HardwareRasterizer::UploadMesh(const TriangleMesh& mesh)
 		gv.color.at(1) = vertex.color.value_or(default_color).y;
 		gv.color.at(2) = vertex.color.value_or(default_color).z;
 
+		if (vertex.texture_coordinates.has_value())
+		{
+			gv.tex_coord.at(0) = vertex.texture_coordinates->x;
+			gv.tex_coord.at(1) = vertex.texture_coordinates->y;
+		}
+
 		gpu_vertices.push_back(gv);
 	}
 	glGenVertexArrays(1, &gpu.vao);
@@ -412,12 +421,24 @@ GpuMesh HardwareRasterizer::UploadMesh(const TriangleMesh& mesh)
 		reinterpret_cast<void*>(offsetof(GpuVertex, color))
 	);
 
+	glEnableVertexAttribArray(2);
+	glVertexAttribPointer
+	(
+		2,
+		2,
+		GL_FLOAT,
+		GL_FALSE,
+		stride,
+		reinterpret_cast<void*>(offsetof(GpuVertex, tex_coord))
+	);
+
 	glBindVertexArray(0);
 
 	return gpu;
 }
 
-void HardwareRasterizer::DrawObject(const SceneObject& object)
+void HardwareRasterizer::DrawObject
+(const SceneObject& object, const Scene& scene)
 {
 	const auto it {mesh_cache_.find(object.primitive_index)};
 	if (it == mesh_cache_.end()) return;
@@ -440,8 +461,36 @@ void HardwareRasterizer::DrawObject(const SceneObject& object)
 		1.f
 	);
 
+	const auto& unlit {
+		dynamic_cast<const UnlitMaterial&>(*scene.materials_factory.Get
+			(object.material_index))
+	};
+	uint32_t texture_flags {0};
+	if (unlit.GetParams().color_texture.has_value() && texture_cache_.contains
+		(unlit.GetParams().color_texture.value()))
+	{
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture
+		(
+			GL_TEXTURE_2D,
+			texture_cache_[unlit.GetParams().color_texture.value()].id
+		);
+		texture_flags |= 1u;
+	}
+	glUniform1ui
+		(glGetUniformLocation(shader_program_, "u_TextureFlags"), texture_flags);
+
 	glBindVertexArray(gpu_mesh.vao);
-	glDrawElements(GL_TRIANGLES, gpu_mesh.index_count, GL_UNSIGNED_INT, nullptr);
+	const auto& mesh {
+		scene.primitives_factory.GetAs<TriangleMesh>(object.primitive_index)
+	};
+	const GLenum mode {
+		static_cast<GLenum>(mesh->primitive_topology ==
+												PrimitiveTopology::kTriangleStrip
+												? GL_TRIANGLE_STRIP
+												: GL_TRIANGLES)
+	};
+	glDrawElements(mode, gpu_mesh.index_count, GL_UNSIGNED_INT, nullptr);
 	glBindVertexArray(0);
 }
 
@@ -459,8 +508,17 @@ void HardwareRasterizer::UploadSceneToGpu(const Scene& scene)
 		mesh_cache_[object.primitive_index] = UploadMesh(mesh);
 	}
 
+	const auto textures {scene.textures_factory.GetAll()};
+	for (uint32_t i {0}; i < static_cast<uint32_t>(textures.size()); ++i)
+		if (!texture_cache_.contains(i))
+			texture_cache_[i] = UploadTexture(textures[i]);
+
 	context_->logger->LogInfo
-		("[HW Rasterizer] Uploaded {} meshes to gpu", mesh_cache_.size());
+	(
+		"[HW Rasterizer] Uploaded {} meshes, {} textures to GPU",
+		mesh_cache_.size(),
+		texture_cache_.size()
+	);
 }
 
 void HardwareRasterizer::ReleaseGpuResources()
@@ -475,5 +533,52 @@ void HardwareRasterizer::ReleaseGpuResources()
 			glDeleteBuffers(1, &gpu_mesh.vbo);
 	}
 	mesh_cache_.clear();
+	for (auto& gpu_tex : texture_cache_ | std::views::values)
+		if (gpu_tex.id)
+			glDeleteTextures(1, &gpu_tex.id);
+	texture_cache_.clear();
 	cached_scene_ = nullptr;
+}
+
+GpuTexture HardwareRasterizer::UploadTexture(const Texture& texture)
+{
+	GpuTexture gpu {};
+
+	glGenTextures(1, &gpu.id);
+	glBindTexture(GL_TEXTURE_2D, gpu.id);
+
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+	const int w {texture.GetWidth()};
+	const int h {texture.GetHeight()};
+	const int channels {texture.GetChannels()};
+
+	GLenum format {GL_RGBA};
+	if (channels == 1) format = GL_RED;
+	else if (channels == 2) format = GL_RG;
+	else if (channels == 3) format = GL_RGB;
+
+	const GLint internal_format {texture.IsSrgb() ? GL_SRGB8_ALPHA8 : GL_RGBA16F};
+
+	glTexImage2D
+	(
+		GL_TEXTURE_2D,
+		0,
+		internal_format,
+		w,
+		h,
+		0,
+		format,
+		GL_FLOAT,
+		texture.GetData()
+	);
+
+	glGenerateMipmap(GL_TEXTURE_2D);
+
+	glBindTexture(GL_TEXTURE_2D, 0);
+	return gpu;
 }
