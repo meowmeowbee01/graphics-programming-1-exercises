@@ -152,10 +152,12 @@ HardwareRasterizer::HardwareRasterizer(Context* const context)
 	}
 	shader_program_ = CreateShaderProgram(vert_source, frag_source);
 	if (!shader_program_) return;
+	UploadSceneToGpu(*context->scene_manager->GetActiveScene());
 }
 
 HardwareRasterizer::~HardwareRasterizer()
 {
+	ReleaseGpuResources();
 	if (shader_program_)
 		glDeleteProgram(shader_program_);
 	gladLoaderUnloadGL();
@@ -187,8 +189,18 @@ void HardwareRasterizer::Render()
 		return;
 	}
 
+	const auto scene {context_->scene_manager->GetActiveScene()};
+	if (!scene)
+	{
+		SwapBuffers();
+		return;
+	}
+
+	if (cached_scene_ != scene) UploadSceneToGpu(*scene);
+
 	glUseProgram(shader_program_);
-	glDrawArrays(GL_TRIANGLES, 0, 3);
+	for (const auto& object : scene->objects) DrawObject(object);
+
 	glUseProgram(0);
 
 	SwapBuffers();
@@ -300,4 +312,105 @@ std::string HardwareRasterizer::LoadShaderFile(const std::string& path)
 	std::stringstream ss {};
 	ss << file.rdbuf();
 	return ss.str();
+}
+
+GpuMesh HardwareRasterizer::UploadMesh(const TriangleMesh& mesh)
+{
+	GpuMesh gpu {};
+	std::vector<GpuVertex> gpu_vertices {};
+	gpu_vertices.reserve(mesh.vertices.size());
+	for (const auto& vertex : mesh.vertices)
+	{
+		GpuVertex gv {};
+		gv.position.at(0) = vertex.position.x;
+		gv.position.at(1) = vertex.position.y;
+		gv.position.at(2) = vertex.position.z;
+
+		gpu_vertices.push_back(gv);
+	}
+	glGenVertexArrays(1, &gpu.vao);
+	glGenBuffers(1, &gpu.vbo);
+	glGenBuffers(1, &gpu.ibo);
+
+	glBindVertexArray(gpu.vao);
+
+	glBindBuffer(GL_ARRAY_BUFFER, gpu.vbo);
+	glBufferData
+	(
+		GL_ARRAY_BUFFER,
+		static_cast<GLsizeiptr>(gpu_vertices.size() * sizeof(GpuVertex)),
+		gpu_vertices.data(),
+		GL_STATIC_DRAW
+	);
+
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gpu.ibo);
+	glBufferData
+	(
+		GL_ELEMENT_ARRAY_BUFFER,
+		static_cast<GLsizeiptr>(mesh.indices.size() * sizeof(uint32_t)),
+		mesh.indices.data(),
+		GL_STATIC_DRAW
+	);
+	gpu.index_count = static_cast<GLsizei>(mesh.indices.size());
+
+	constexpr GLsizei stride {sizeof(GpuVertex)};
+	glEnableVertexAttribArray(0);
+	glVertexAttribPointer
+	(
+		0,
+		3,
+		GL_FLOAT,
+		GL_FALSE,
+		stride,
+		reinterpret_cast<void*>(offsetof(GpuVertex, position))
+	);
+
+	glBindVertexArray(0);
+
+	return gpu;
+}
+
+void HardwareRasterizer::DrawObject(const SceneObject& object)
+{
+	const auto it {mesh_cache_.find(object.primitive_index)};
+	if (it == mesh_cache_.end()) return;
+
+	const GpuMesh& gpu_mesh {it->second};
+
+	glBindVertexArray(gpu_mesh.vao);
+	glDrawElements(GL_TRIANGLES, gpu_mesh.index_count, GL_UNSIGNED_INT, nullptr);
+	glBindVertexArray(0);
+}
+
+void HardwareRasterizer::UploadSceneToGpu(const Scene& scene)
+{
+	ReleaseGpuResources();
+	cached_scene_ = &scene;
+
+	for (const auto& object : scene.objects)
+	{
+		if (mesh_cache_.contains(object.primitive_index)) continue;
+		const auto& mesh {
+			*scene.primitives_factory.GetAs<TriangleMesh>(object.primitive_index)
+		};
+		mesh_cache_[object.primitive_index] = UploadMesh(mesh);
+	}
+
+	context_->logger->LogInfo
+		("[HW Rasterizer] Uploaded {} meshes to gpu", mesh_cache_.size());
+}
+
+void HardwareRasterizer::ReleaseGpuResources()
+{
+	for (auto& gpu_mesh : mesh_cache_ | std::views::values)
+	{
+		if (gpu_mesh.vao)
+			glDeleteVertexArrays(1, &gpu_mesh.vao);
+		if (gpu_mesh.vbo)
+			glDeleteBuffers(1, &gpu_mesh.vbo);
+		if (gpu_mesh.ibo)
+			glDeleteBuffers(1, &gpu_mesh.vbo);
+	}
+	mesh_cache_.clear();
+	cached_scene_ = nullptr;
 }

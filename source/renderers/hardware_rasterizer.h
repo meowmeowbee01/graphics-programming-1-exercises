@@ -10,6 +10,8 @@
 #include <string>
 #include <fstream>
 #include <sstream>
+#include <unordered_map>
+#include <vector>
 
 //--- External Includes ---
 #include <glad/gl.h>
@@ -19,6 +21,19 @@
 
 namespace gfx
 {
+	struct GpuMesh final
+	{
+		GLuint vao {0};
+		GLuint vbo {0};
+		GLuint ibo {0};
+		GLsizei index_count {0};
+	};
+
+	struct GpuVertex final
+	{
+		std::array<float, 3> position {};
+	};
+
 	//--- Hardware Rasterizer ---
 	class HardwareRasterizer final : public Renderer
 	{
@@ -38,18 +53,26 @@ namespace gfx
 	private:
 		void* gl_context_ {nullptr};
 		GLuint shader_program_ {0};
+		std::unordered_map<uint32_t, GpuMesh> mesh_cache_ {};
+		const Scene* cached_scene_ {nullptr};
 
 		void CreateGLContext();
 		void DestroyGLContext();
 		void SwapBuffers() const;
 
-		GLuint CompileShader(GLenum type, const std::string& source) const;
-		GLuint CreateShaderProgram
+		[[nodiscard]] GLuint CompileShader
+		(GLenum type, const std::string& source) const;
+		[[nodiscard]] GLuint CreateShaderProgram
 		(
 			const std::string& vertex_source,
 			const std::string& fragment_source
 		) const;
 		static std::string LoadShaderFile(const std::string& path);
+
+		static GpuMesh UploadMesh(const TriangleMesh& mesh);
+		void DrawObject(const SceneObject& object);
+		void UploadSceneToGpu(const Scene& scene);
+		void ReleaseGpuResources();
 	};
 } //namespace gfx
 #endif //HARDWARE_RASTERIZER_HEADER

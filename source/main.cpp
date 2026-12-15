@@ -305,6 +305,9 @@ int main(int, char**)
 
 	context.scene_manager->NextScene();
 	#elif defined(HARDWARE_RASTERIZER)
+	context.scene_manager->CreateScene<NdcTriangleScene>();
+
+	context.scene_manager->NextScene();
 	#endif
 
 	//Create renderer based on active define.
