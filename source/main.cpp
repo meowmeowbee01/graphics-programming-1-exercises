@@ -305,7 +305,7 @@ int main(int, char**)
 
 	context.scene_manager->NextScene();
 	#elif defined(HARDWARE_RASTERIZER)
-	context.scene_manager->CreateScene<NdcTriangleScene>();
+	context.scene_manager->CreateScene<ColorTriangleScene>();
 
 	context.scene_manager->NextScene();
 	#endif

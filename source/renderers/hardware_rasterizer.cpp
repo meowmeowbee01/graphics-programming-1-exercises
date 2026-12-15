@@ -140,6 +140,18 @@ HardwareRasterizer::HardwareRasterizer(Context* const context)
 		);
 	#endif
 
+	if (glClipControl)
+		glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
+	else
+		context_->logger->LogWarning
+		(
+			"[HW Rasterizer] glClipControl unavailable (needs GL 4.5), depth range stays [-1,1]."
+		);
+
+	glEnable(GL_DEPTH_TEST);
+	glClearDepth(0.0);
+	glDepthFunc(GL_GREATER);
+
 	// Load and compile shaders.
 	const std::string vert_source = LoadShaderFile
 		("resources/shaders/scene.vert");
@@ -181,7 +193,7 @@ void HardwareRasterizer::Render()
 	);
 
 	glClearColor(.19f, .21f, .26f, 1.f);
-	glClear(GL_COLOR_BUFFER_BIT);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 	if (!shader_program_)
 	{
@@ -199,6 +211,25 @@ void HardwareRasterizer::Render()
 	if (cached_scene_ != scene) UploadSceneToGpu(*scene);
 
 	glUseProgram(shader_program_);
+
+	const auto aspect_ratio {
+		static_cast<float>(surface_info.width) / static_cast<float>(surface_info.
+			height)
+	};
+	const auto tan_half_fov {
+		std::tan
+		(scene->camera.GetFovAngle() * std::numbers::pi_v<float> / 180.f / 2.f)
+	};
+	const auto& view {scene->camera.GetView().GetInverse()};
+	const auto& projection {
+		scene->camera.GetProjection(tan_half_fov, aspect_ratio)
+	};
+	Matrix view_proj {view * projection};
+	const GLint vp_loc {
+		glGetUniformLocation(shader_program_, "u_ViewProjection")
+	};
+	glUniformMatrix4fv(vp_loc, 1, GL_FALSE, &view_proj[0][0]);
+
 	for (const auto& object : scene->objects) DrawObject(object);
 
 	glUseProgram(0);
@@ -371,7 +402,15 @@ GpuMesh HardwareRasterizer::UploadMesh(const TriangleMesh& mesh)
 	);
 
 	glEnableVertexAttribArray(1);
-	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(offsetof(GpuVertex, color)));
+	glVertexAttribPointer
+	(
+		1,
+		3,
+		GL_FLOAT,
+		GL_FALSE,
+		stride,
+		reinterpret_cast<void*>(offsetof(GpuVertex, color))
+	);
 
 	glBindVertexArray(0);
 
@@ -384,6 +423,22 @@ void HardwareRasterizer::DrawObject(const SceneObject& object)
 	if (it == mesh_cache_.end()) return;
 
 	const GpuMesh& gpu_mesh {it->second};
+
+	auto world {
+		object.instance_transformation.value_or(Matrix::CreateIdentity())
+	};
+
+	const GLint world_loc {glGetUniformLocation(shader_program_, "u_World")};
+	glUniformMatrix4fv(world_loc, 1, GL_FALSE, &world[0][0]);
+
+	glUniform4f
+	(
+		glGetUniformLocation(shader_program_, "u_AlbedoFactor"),
+		1.f,
+		1.f,
+		1.f,
+		1.f
+	);
 
 	glBindVertexArray(gpu_mesh.vao);
 	glDrawElements(GL_TRIANGLES, gpu_mesh.index_count, GL_UNSIGNED_INT, nullptr);
