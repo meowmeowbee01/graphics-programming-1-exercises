@@ -17,10 +17,10 @@ layout(location = 3) out vec3 v_WorldNormal;
 
 void main()
 {
-    vec4 world_pos = u_World * vec4(a_Position, 1.0);
-    gl_Position = u_ViewProjection * world_pos;
-    v_Color = a_Color;
-    v_TexCoord = a_TexCoord;
-    v_WorldPosition = world_pos.xyz;
-    v_WorldNormal = normalize(mat3(u_World) * a_Normal);
+	vec4 world_pos = u_World * vec4(a_Position, 1.0);
+	gl_Position = u_ViewProjection * world_pos;
+	v_Color = a_Color;
+	v_TexCoord = a_TexCoord;
+	v_WorldPosition = world_pos.xyz;
+	v_WorldNormal = normalize(mat3(u_World) * a_Normal);
 }

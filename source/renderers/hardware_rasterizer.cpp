@@ -269,6 +269,37 @@ void HardwareRasterizer::Render()
 	};
 	glUniformMatrix4fv(vp_loc, 1, GL_FALSE, &view_proj[0][0]);
 
+	int light_count = 0;
+	for (const Light& light : scene->lights_factory.GetAll())
+	{
+		if (light_count >= 8) break;
+		if (light.type != LightType::kDirectional) continue;
+
+		const std::string prefix {"u_Lights[" + std::to_string(light_count) + "]"};
+		glUniform3f
+		(
+			glGetUniformLocation(shader_program_, (prefix + ".direction").c_str()),
+			light.direction.x,
+			light.direction.y,
+			light.direction.z
+		);
+		glUniform3f
+		(
+			glGetUniformLocation(shader_program_, (prefix + ".color").c_str()),
+			light.color.r,
+			light.color.g,
+			light.color.b
+		);
+		glUniform1f
+		(
+			glGetUniformLocation(shader_program_, (prefix + ".intensity").c_str()),
+			light.intensity
+		);
+		++light_count;
+	}
+	glUniform1i
+		(glGetUniformLocation(shader_program_, "u_LightCount"), light_count);
+
 	for (const auto& object : scene->objects) DrawObject(object, *scene);
 
 	glUseProgram(0);
