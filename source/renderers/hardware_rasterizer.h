@@ -63,6 +63,7 @@ namespace gfx
 		std::unordered_map<uint32_t, GpuMesh> mesh_cache_ {};
 		const Scene* cached_scene_ {nullptr};
 		std::unordered_map<uint32_t, GpuTexture> texture_cache_ {};
+		float max_anisotropy_ {1.f};
 
 		void CreateGLContext();
 		void DestroyGLContext();

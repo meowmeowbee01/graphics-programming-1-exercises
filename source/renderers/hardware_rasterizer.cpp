@@ -154,6 +154,14 @@ HardwareRasterizer::HardwareRasterizer(Context* const context)
 	glClearDepth(0.0);
 	glDepthFunc(GL_GREATER);
 
+	if (GLAD_GL_VERSION_4_6 || GLAD_GL_EXT_texture_filter_anisotropic)
+		glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &max_anisotropy_);
+	else
+		context->logger->LogWarning
+		(
+			"[HW Rasterizer] Anisotropic filtering unavailable (needs GL 4.6 or EXT_texture_filtering_anisotropic), falling back to linear"
+		);
+
 	// Load and compile shaders.
 	const std::string vert_source = LoadShaderFile
 		("resources/shaders/scene.vert");
@@ -212,6 +220,32 @@ void HardwareRasterizer::Render()
 	}
 
 	if (cached_scene_ != scene) UploadSceneToGpu(*scene);
+
+	{
+		GLenum min_filter {GL_NEAREST};
+		GLenum mag_filter {GL_NEAREST};
+		const FilterMode fm {context_->debug_params.filter_mode};
+		if (fm == FilterMode::kLinear || fm == FilterMode::kAnisotropic)
+		{
+			min_filter = GL_LINEAR_MIPMAP_LINEAR;
+			mag_filter = GL_LINEAR;
+		}
+
+		const float anisotropy {
+			fm == FilterMode::kAnisotropic ? std::min(16.f, max_anisotropy_) : 1.f
+		};
+
+		for (auto& gpu_tex : texture_cache_ | std::views::values)
+		{
+			glBindTexture(GL_TEXTURE_2D, gpu_tex.id);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min_filter);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag_filter);
+
+			if (max_anisotropy_ > 1.f)
+				glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY, anisotropy);
+		}
+		glBindTexture(GL_TEXTURE_2D, 0);
+	}
 
 	glUseProgram(shader_program_);
 
@@ -510,8 +544,8 @@ void HardwareRasterizer::UploadSceneToGpu(const Scene& scene)
 
 	const auto textures {scene.textures_factory.GetAll()};
 	for (uint32_t i {0}; i < static_cast<uint32_t>(textures.size()); ++i)
-		if (!texture_cache_.contains(i))
-			texture_cache_[i] = UploadTexture(textures[i]);
+		if (!texture_cache_.contains(i)) texture_cache_[i] = UploadTexture
+			(textures[i]);
 
 	context_->logger->LogInfo
 	(
