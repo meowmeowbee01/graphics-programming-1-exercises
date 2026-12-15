@@ -32,6 +32,7 @@ namespace gfx
 	struct GpuVertex final
 	{
 		std::array<float, 3> position {};
+		std::array<float, 3> color {};
 	};
 
 	//--- Hardware Rasterizer ---

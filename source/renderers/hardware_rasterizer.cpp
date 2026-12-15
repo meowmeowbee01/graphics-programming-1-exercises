@@ -326,6 +326,11 @@ GpuMesh HardwareRasterizer::UploadMesh(const TriangleMesh& mesh)
 		gv.position.at(1) = vertex.position.y;
 		gv.position.at(2) = vertex.position.z;
 
+		const Vector3 default_color {ColorRgba::White()};
+		gv.color.at(0) = vertex.color.value_or(default_color).x;
+		gv.color.at(1) = vertex.color.value_or(default_color).y;
+		gv.color.at(2) = vertex.color.value_or(default_color).z;
+
 		gpu_vertices.push_back(gv);
 	}
 	glGenVertexArrays(1, &gpu.vao);
@@ -364,6 +369,9 @@ GpuMesh HardwareRasterizer::UploadMesh(const TriangleMesh& mesh)
 		stride,
 		reinterpret_cast<void*>(offsetof(GpuVertex, position))
 	);
+
+	glEnableVertexAttribArray(1);
+	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(offsetof(GpuVertex, color)));
 
 	glBindVertexArray(0);
 
