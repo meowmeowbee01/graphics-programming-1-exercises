@@ -300,6 +300,15 @@ void HardwareRasterizer::Render()
 	glUniform1i
 		(glGetUniformLocation(shader_program_, "u_LightCount"), light_count);
 
+	const Vector4 cam_pos {scene->camera.GetPosition()};
+	glUniform3f
+	(
+		glGetUniformLocation(shader_program_, "u_CameraPosition"),
+		cam_pos.x,
+		cam_pos.y,
+		cam_pos.z
+	);
+
 	for (const auto& object : scene->objects) DrawObject(object, *scene);
 
 	glUseProgram(0);
@@ -610,8 +619,8 @@ void HardwareRasterizer::UploadSceneToGpu(const Scene& scene)
 
 	const auto textures {scene.textures_factory.GetAll()};
 	for (uint32_t i {0}; i < static_cast<uint32_t>(textures.size()); ++i)
-		if (!texture_cache_.contains(i))
-			texture_cache_[i] = UploadTexture(textures[i]);
+		if (!texture_cache_.contains(i)) texture_cache_[i] = UploadTexture
+			(textures[i]);
 
 	context_->logger->LogInfo
 	(
@@ -695,6 +704,17 @@ void HardwareRasterizer::SetMaterialUniforms(const Material& material)
 		data.albedo_factor.b,
 		data.albedo_factor.a
 	);
+	glUniform1f
+	(
+		glGetUniformLocation(shader_program_, "u_MetallicFactor"),
+		data.metallic_factor
+	);
+	glUniform1f
+	(
+		glGetUniformLocation(shader_program_, "u_RoughnessFactor"),
+		data.roughness_factor
+	);
+	glUniform1f(glGetUniformLocation(shader_program_, "u_IOR"), data.ior);
 
 	uint32_t texture_flags {0};
 	constexpr int slot_count {static_cast<int>(TextureSlot::kCount)};
