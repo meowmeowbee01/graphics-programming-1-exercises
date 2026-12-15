@@ -863,8 +863,8 @@ namespace gfx
 			constexpr float rotation_speed {2.85f};
 			rotation_angle += static_cast<float>(delta_time * rotation_speed);
 			const Matrix transform {Matrix::CreateRotationY(rotation_angle, true)};
-			for (SceneObject& object : objects)
-				object.instance_transformation = transform;
+			for (SceneObject& object : objects) object.instance_transformation =
+				transform;
 			return true;
 		}
 	};
@@ -1489,7 +1489,7 @@ namespace gfx
 
 			const uint32_t debug_texture {
 				textures_factory.Create<Texture>
-				("resources/textures/debug_textures/uv_grid_2.png")
+				("resources/textures/debug_textures/uv_grid_2.png", true)
 			};
 			const uint32_t mat_textured {
 				materials_factory.Create<UnlitMaterial>
