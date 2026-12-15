@@ -39,6 +39,9 @@ namespace gfx
 		std::array<float, 3> position {};
 		std::array<float, 3> color {};
 		std::array<float, 2> tex_coord {};
+		std::array<float, 3> normal {};
+		std::array<float, 3> tangent {};
+		std::array<float, 3> bitangent {};
 	};
 
 	//--- Hardware Rasterizer ---

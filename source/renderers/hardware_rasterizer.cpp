@@ -154,6 +154,8 @@ HardwareRasterizer::HardwareRasterizer(Context* const context)
 	glClearDepth(0.0);
 	glDepthFunc(GL_GREATER);
 
+	glFrontFace(GL_CW);
+
 	if (GLAD_GL_VERSION_4_6 || GLAD_GL_EXT_texture_filter_anisotropic)
 		glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &max_anisotropy_);
 	else
@@ -405,6 +407,27 @@ GpuMesh HardwareRasterizer::UploadMesh(const TriangleMesh& mesh)
 			gv.tex_coord.at(1) = vertex.texture_coordinates->y;
 		}
 
+		if (vertex.normal.has_value())
+		{
+			gv.normal.at(0) = vertex.normal->x;
+			gv.normal.at(1) = vertex.normal->y;
+			gv.normal.at(2) = vertex.normal->z;
+		}
+
+		if (vertex.tangent.has_value())
+		{
+			gv.tangent.at(0) = vertex.tangent->x;
+			gv.tangent.at(1) = vertex.tangent->y;
+			gv.tangent.at(2) = vertex.tangent->z;
+		}
+
+		if (vertex.bitangent.has_value())
+		{
+			gv.bitangent.at(0) = vertex.bitangent->x;
+			gv.bitangent.at(1) = vertex.bitangent->y;
+			gv.bitangent.at(2) = vertex.bitangent->z;
+		}
+
 		gpu_vertices.push_back(gv);
 	}
 	glGenVertexArrays(1, &gpu.vao);
@@ -466,6 +489,37 @@ GpuMesh HardwareRasterizer::UploadMesh(const TriangleMesh& mesh)
 		reinterpret_cast<void*>(offsetof(GpuVertex, tex_coord))
 	);
 
+	glEnableVertexAttribArray(3);
+	glVertexAttribPointer
+	(
+		3,
+		3,
+		GL_FLOAT,
+		GL_FALSE,
+		stride,
+		reinterpret_cast<void*>(offsetof(GpuVertex, normal))
+	);
+	glEnableVertexAttribArray(4);
+	glVertexAttribPointer
+	(
+		4,
+		3,
+		GL_FLOAT,
+		GL_FALSE,
+		stride,
+		reinterpret_cast<void*>(offsetof(GpuVertex, tangent))
+	);
+	glEnableVertexAttribArray(5);
+	glVertexAttribPointer
+	(
+		5,
+		3,
+		GL_FLOAT,
+		GL_FALSE,
+		stride,
+		reinterpret_cast<void*>(offsetof(GpuVertex, bitangent))
+	);
+
 	glBindVertexArray(0);
 
 	return gpu;
@@ -482,7 +536,6 @@ void HardwareRasterizer::DrawObject
 	auto world {
 		object.instance_transformation.value_or(Matrix::CreateIdentity())
 	};
-
 	const GLint world_loc {glGetUniformLocation(shader_program_, "u_World")};
 	glUniformMatrix4fv(world_loc, 1, GL_FALSE, &world[0][0]);
 
@@ -516,10 +569,18 @@ void HardwareRasterizer::DrawObject
 
 	glBindVertexArray(gpu_mesh.vao);
 	const auto& mesh {
-		scene.primitives_factory.GetAs<TriangleMesh>(object.primitive_index)
+		*scene.primitives_factory.GetAs<TriangleMesh>(object.primitive_index)
 	};
+	if (mesh.cull_mode == CullMode::kNoCulling)
+		glDisable(GL_CULL_FACE);
+	else
+	{
+		glEnable(GL_CULL_FACE);
+		glCullFace
+			(mesh.cull_mode == CullMode::kFrontFaceCulling ? GL_FRONT : GL_BACK);
+	}
 	const GLenum mode {
-		static_cast<GLenum>(mesh->primitive_topology ==
+		static_cast<GLenum>(mesh.primitive_topology ==
 												PrimitiveTopology::kTriangleStrip
 												? GL_TRIANGLE_STRIP
 												: GL_TRIANGLES)
