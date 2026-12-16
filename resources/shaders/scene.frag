@@ -128,6 +128,11 @@ void main()
 		metallic *= mr.b;
 	}
 	vec3 normal = normalize(v_WorldNormal);
+	float occlusion = 1.0;
+	if (HasTexture(TEX_OCCLUSION))
+	{
+		occlusion = texture(u_Textures[TEX_OCCLUSION], v_TexCoord).r;
+	}
 	float f0_dielectric =((u_IOR - 1.0) /(u_IOR + 1.0)) *((u_IOR - 1.0) /(u_IOR + 1.0));
 	vec3 f0 = mix(vec3(f0_dielectric), albedo.rgb, metallic);
 	vec3 view_dir = normalize(u_CameraPosition - v_WorldPosition);
@@ -151,6 +156,7 @@ void main()
 
 		lo +=(diffuse + specular) * radiance * n_dot_l;
 	}
+	lo *= occlusion;
 	vec3 color = ApplyToneMapping(lo);
 	FragColor = vec4(color, 1.0);
 }
