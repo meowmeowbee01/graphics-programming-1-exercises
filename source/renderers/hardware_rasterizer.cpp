@@ -315,9 +315,26 @@ void HardwareRasterizer::Render()
 		static_cast<int>(context_->debug_params.tone_map_operator)
 	);
 
+	const auto vis_mode {context_->debug_params.visualization_mode};
+	glUniform1i
+	(
+		glGetUniformLocation(shader_program_, "u_VisualizationMode"),
+		static_cast<int>(vis_mode)
+	);
+	const bool is_data_view {
+		vis_mode == VisualizationMode::kNormals || vis_mode ==
+		VisualizationMode::kDepth || vis_mode == VisualizationMode::kUv || vis_mode
+		== VisualizationMode::kMetallicRoughness
+	};
+	if (is_data_view)
+		glDisable(GL_FRAMEBUFFER_SRGB);
+
 	for (const auto& object : scene->objects) DrawObject(object, *scene);
 
 	glUseProgram(0);
+
+	if (is_data_view)
+		glEnable(GL_FRAMEBUFFER_SRGB);
 
 	SwapBuffers();
 }

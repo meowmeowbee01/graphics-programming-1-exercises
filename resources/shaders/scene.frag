@@ -14,11 +14,12 @@ const uint TEX_COUNT = 5u;
 
 uniform vec4 u_AlbedoFactor;
 uniform uint u_TextureFlags;
-uniform float u_matallicFactor;
+uniform float u_MetallicFactor;
 uniform float u_RoughnessFactor;
 uniform float u_IOR;
 uniform vec3 u_CameraPosition;
 uniform int u_ToneMapOperator;
+uniform int u_VisualizationMode;
 
 layout(binding = 0) uniform sampler2D u_Textures[TEX_COUNT];
 
@@ -119,7 +120,7 @@ void main()
 	vec4 albedo = u_AlbedoFactor;
 	if (HasTexture(TEX_ALBEDO)) albedo *= texture(u_Textures[TEX_ALBEDO], v_TexCoord);
 	albedo.rgb *= v_Color;
-	float metallic = u_matallicFactor;
+	float metallic = u_MetallicFactor;
 	float roughness = u_RoughnessFactor;
 	if (HasTexture(TEX_METALLIC_ROUGHNESS))
 	{
@@ -132,6 +133,31 @@ void main()
 	if (HasTexture(TEX_OCCLUSION))
 	{
 		occlusion = texture(u_Textures[TEX_OCCLUSION], v_TexCoord).r;
+	}
+	if (u_VisualizationMode == 1)
+	{
+		FragColor = vec4(normal * 0.5 + 0.5, 1.0);
+		return;
+	}
+	if (u_VisualizationMode == 2)
+	{
+		FragColor = vec4(albedo.rgb, 1.0);
+		return;
+	}
+	if (u_VisualizationMode == 3)
+	{
+		FragColor = vec4(vec3(gl_FragCoord.z), 1.0);
+		return;
+	}
+	if (u_VisualizationMode == 4)
+	{
+		FragColor = vec4(v_TexCoord, 0.0, 1.0);
+		return;
+	}
+	if (u_VisualizationMode == 5)
+	{
+		FragColor = vec4(0.0, roughness, metallic, 1.0);
+		return;
 	}
 	float f0_dielectric =((u_IOR - 1.0) /(u_IOR + 1.0)) *((u_IOR - 1.0) /(u_IOR + 1.0));
 	vec3 f0 = mix(vec3(f0_dielectric), albedo.rgb, metallic);
