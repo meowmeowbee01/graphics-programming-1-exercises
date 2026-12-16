@@ -329,7 +329,26 @@ void HardwareRasterizer::Render()
 	if (is_data_view)
 		glDisable(GL_FRAMEBUFFER_SRGB);
 
-	for (const auto& object : scene->objects) DrawObject(object, *scene);
+	for (const auto& object : scene->objects)
+	{
+		const auto& mat {scene->materials_factory.Get(object.material_index)};
+		if (mat->GetAlphaMode() == AlphaMode::kBlend) continue;
+		DrawObject(object, *scene);
+	}
+
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_FALSE);
+
+	for (const auto& object : scene->objects)
+	{
+		const auto& mat {scene->materials_factory.Get(object.material_index)};
+		if (mat->GetAlphaMode() != AlphaMode::kBlend) continue;
+		DrawObject(object, *scene);
+	}
+
+	glDepthMask(GL_TRUE);
+	glDisable(GL_BLEND);
 
 	glUseProgram(0);
 
@@ -738,6 +757,17 @@ void HardwareRasterizer::SetMaterialUniforms(const Material& material)
 		data.roughness_factor
 	);
 	glUniform1f(glGetUniformLocation(shader_program_, "u_IOR"), data.ior);
+
+	glUniform1i
+	(
+		glGetUniformLocation(shader_program_, "u_AlphaMode"),
+		static_cast<int>(data.alpha_params.mode)
+	);
+	glUniform1f
+	(
+		glGetUniformLocation(shader_program_, "u_AlphaCutoff"),
+		data.alpha_params.cutoff
+	);
 
 	uint32_t texture_flags {0};
 	constexpr int slot_count {static_cast<int>(TextureSlot::kCount)};

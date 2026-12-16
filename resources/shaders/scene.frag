@@ -22,6 +22,8 @@ uniform float u_IOR;
 uniform vec3 u_CameraPosition;
 uniform int u_ToneMapOperator;
 uniform int u_VisualizationMode;
+uniform int u_AlphaMode;
+uniform float u_AlphaCutoff;
 
 layout(binding = 0) uniform sampler2D u_Textures[TEX_COUNT];
 
@@ -133,6 +135,7 @@ void main()
 	vec4 albedo = u_AlbedoFactor;
 	if (HasTexture(TEX_ALBEDO)) albedo *= texture(u_Textures[TEX_ALBEDO], v_TexCoord);
 	albedo.rgb *= v_Color;
+	if (u_AlphaMode == 1 && albedo.a < u_AlphaCutoff) discard;
 	float metallic = u_MetallicFactor;
 	float roughness = u_RoughnessFactor;
 	if (HasTexture(TEX_METALLIC_ROUGHNESS))
@@ -201,5 +204,6 @@ void main()
 	}
 	lo *= occlusion;
 	vec3 color = ApplyToneMapping(lo);
-	FragColor = vec4(color, 1.0);
+	float alpha =(u_AlphaMode == 2) ? albedo.a : 1.0;
+	FragColor = vec4(color, alpha);
 }
